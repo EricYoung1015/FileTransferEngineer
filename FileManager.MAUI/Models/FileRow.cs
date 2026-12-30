@@ -1,14 +1,16 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using FileManager.Service;
 
 namespace FileManager.Maui.Models;
 
-public sealed class FileRow
+public sealed class FileRow : ObservableObject
 {
+    private bool _isDropTarget;
+
     public FileRow(FileEntry entry)
     {
         Entry = entry;
         IsFile = entry.Kind == FileEntryKind.File;
-        Icon = IsFile ? "▤" : "▰";
         Details = IsFile
             ? $"{FormatSize(entry.Size ?? 0)} · {entry.ModifiedAt.ToLocalTime():yyyy-MM-dd HH:mm}"
             : $"文件夹 · {entry.ModifiedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
@@ -20,9 +22,21 @@ public sealed class FileRow
 
     public string Details { get; }
 
-    public string Icon { get; }
+    public string CompactDetails => IsFile
+        ? FormatSize(Entry.Size ?? 0)
+        : "文件夹";
 
     public bool IsFile { get; }
+
+    public bool IsDirectory => !IsFile;
+
+    public string IconSource => IsFile ? "icon_file_tile.svg" : "icon_folder_tile.svg";
+
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => SetProperty(ref _isDropTarget, value);
+    }
 
     private static string FormatSize(long bytes)
     {

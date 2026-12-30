@@ -164,19 +164,137 @@ public sealed class LocalFileServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task MoveAsync_RejectsFolderAndMissingDestination()
+    public async Task MoveAsync_MovesDirectoryTree()
     {
-        Directory.CreateDirectory(Path.Combine(_root, "folder"));
+        Directory.CreateDirectory(Path.Combine(_root, "inbox", "nested", "empty"));
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "inbox", "nested", "report.txt"),
+            "important");
+        Directory.CreateDirectory(Path.Combine(_root, "archive"));
+
+        await _service.MoveAsync("inbox/nested", "archive");
+
+        Assert.False(Directory.Exists(Path.Combine(_root, "inbox", "nested")));
+        Assert.Equal(
+            "important",
+            await File.ReadAllTextAsync(
+                Path.Combine(_root, "archive", "nested", "report.txt")));
+        Assert.True(Directory.Exists(Path.Combine(_root, "archive", "nested", "empty")));
+    }
+
+    [Fact]
+    public async Task MoveAsync_RejectsMissingDestinationAndDirectoryDescendant()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "folder", "child"));
         await File.WriteAllTextAsync(Path.Combine(_root, "report.txt"), "important");
 
-        var folderSource = await Assert.ThrowsAsync<FileOperationException>(
-            () => _service.MoveAsync("folder", "folder"));
         var missingDestination = await Assert.ThrowsAsync<FileOperationException>(
             () => _service.MoveAsync("report.txt", "missing"));
+        var descendant = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.MoveAsync("folder", "folder/child"));
 
-        Assert.Equal(FileOperationErrorKind.InvalidOperation, folderSource.ErrorKind);
         Assert.Equal(FileOperationErrorKind.NotFound, missingDestination.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, descendant.ErrorKind);
         Assert.True(File.Exists(Path.Combine(_root, "report.txt")));
+        Assert.True(Directory.Exists(Path.Combine(_root, "folder", "child")));
+    }
+
+    [Fact]
+    public async Task CopyAsync_CopiesFilesWithoutRemovingSource()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "inbox"));
+        Directory.CreateDirectory(Path.Combine(_root, "archive"));
+        var source = Path.Combine(_root, "inbox", "report.txt");
+        await File.WriteAllTextAsync(source, "important");
+
+        await _service.CopyAsync("inbox/report.txt", "archive");
+
+        Assert.Equal("important", await File.ReadAllTextAsync(source));
+        Assert.Equal(
+            "important",
+            await File.ReadAllTextAsync(Path.Combine(_root, "archive", "report.txt")));
+    }
+
+    [Fact]
+    public async Task CopyAsync_CopiesDirectoryTreeIncludingEmptyDirectories()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "inbox", "folder", "empty"));
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "inbox", "folder", "notes.txt"),
+            "notes");
+        Directory.CreateDirectory(Path.Combine(_root, "archive"));
+
+        await _service.CopyAsync("inbox/folder", "archive");
+
+        Assert.True(Directory.Exists(Path.Combine(_root, "inbox", "folder")));
+        Assert.Equal(
+            "notes",
+            await File.ReadAllTextAsync(
+                Path.Combine(_root, "archive", "folder", "notes.txt")));
+        Assert.True(Directory.Exists(Path.Combine(_root, "archive", "folder", "empty")));
+    }
+
+    [Fact]
+    public async Task CopyAsync_RefusesConflictAndDescendantWithoutLeavingStagingItems()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "inbox", "folder", "child"));
+        Directory.CreateDirectory(Path.Combine(_root, "archive", "folder"));
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "inbox", "folder", "notes.txt"),
+            "new");
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, "archive", "folder.txt"),
+            "existing");
+
+        var conflict = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.CopyAsync("inbox/folder", "archive"));
+        var descendant = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.CopyAsync("inbox/folder", "inbox/folder/child"));
+
+        Assert.Equal(FileOperationErrorKind.NameConflict, conflict.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, descendant.ErrorKind);
+        Assert.Equal("existing", await File.ReadAllTextAsync(Path.Combine(_root, "archive", "folder.txt")));
+        Assert.Equal(
+            ["folder", "folder.txt"],
+            Directory.EnumerateFileSystemEntries(Path.Combine(_root, "archive"))
+                .Select(path => Path.GetFileName(path)!)
+                .Order()
+                .ToArray());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(
+            Path.Combine(_root, "inbox", "folder", "child")));
+    }
+
+    [Fact]
+    public async Task CreateDirectoryAsync_RejectsDuplicateAndInvalidNames()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "parent"));
+
+        await _service.CreateDirectoryAsync("parent", " 新建文件夹 ");
+
+        Assert.True(Directory.Exists(Path.Combine(_root, "parent", "新建文件夹")));
+
+        var duplicate = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.CreateDirectoryAsync("parent", "新建文件夹"));
+        var separator = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.CreateDirectoryAsync("parent", "../outside"));
+        var dot = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.CreateDirectoryAsync("parent", ".."));
+
+        Assert.Equal(FileOperationErrorKind.NameConflict, duplicate.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, separator.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, dot.ErrorKind);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_DeletesDirectoryTree()
+    {
+        var directory = Path.Combine(_root, "folder");
+        Directory.CreateDirectory(Path.Combine(directory, "nested"));
+        await File.WriteAllTextAsync(Path.Combine(directory, "nested", "file.txt"), "data");
+
+        await _service.DeleteAsync("folder");
+
+        Assert.False(Directory.Exists(directory));
     }
 
     [Fact]
@@ -209,17 +327,14 @@ public sealed class LocalFileServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Operations_RejectFoldersWhenFileIsRequired()
+    public async Task GetPreviewAsync_RejectsFolders()
     {
         Directory.CreateDirectory(Path.Combine(_root, "folder"));
 
         var preview = await Assert.ThrowsAsync<FileOperationException>(
             () => _service.GetPreviewAsync("folder"));
-        var delete = await Assert.ThrowsAsync<FileOperationException>(
-            () => _service.DeleteAsync("folder"));
 
         Assert.Equal(FileOperationErrorKind.InvalidOperation, preview.ErrorKind);
-        Assert.Equal(FileOperationErrorKind.InvalidOperation, delete.ErrorKind);
         Assert.True(Directory.Exists(Path.Combine(_root, "folder")));
     }
 

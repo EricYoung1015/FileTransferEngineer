@@ -34,6 +34,10 @@ public enum FileOperationErrorKind
     NotFound,
     NameConflict,
     AccessDenied,
+    AuthenticationRequired,
+    NetworkError,
+    ProtocolError,
+    Unsupported,
     FileSystemError
 }
 

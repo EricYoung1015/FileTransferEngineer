@@ -53,24 +53,48 @@ public sealed class LocalFileService
     }
 
     public Task MoveAsync(
-        string relativeFilePath,
+        string relativeSourcePath,
         string relativeDestinationDirectory,
         CancellationToken cancellationToken = default)
     {
         return RunAsync(() =>
         {
-            Move(relativeFilePath, relativeDestinationDirectory);
+            Move(relativeSourcePath, relativeDestinationDirectory);
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task CopyAsync(
+        string relativeSourcePath,
+        string relativeDestinationDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        return RunAsync(() =>
+        {
+            Copy(relativeSourcePath, relativeDestinationDirectory, cancellationToken);
             return true;
         }, cancellationToken);
     }
 
     public Task DeleteAsync(
-        string relativeFilePath,
+        string relativePath,
         CancellationToken cancellationToken = default)
     {
         return RunAsync(() =>
         {
-            Delete(relativeFilePath);
+            Delete(relativePath, cancellationToken);
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task CreateDirectoryAsync(
+        string relativeParentDirectory,
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        return RunAsync(() =>
+        {
+            CreateDirectory(relativeParentDirectory, name, cancellationToken);
             return true;
         }, cancellationToken);
     }
@@ -187,54 +211,404 @@ public sealed class LocalFileService
         return new FilePreview(FilePreviewKind.Image, ImageBytes: File.ReadAllBytes(path));
     }
 
-    private void Move(string relativeFilePath, string relativeDestinationDirectory)
+    private void Move(string relativeSourcePath, string relativeDestinationDirectory)
     {
-        var sourcePath = ResolveExistingFile(relativeFilePath);
+        var source = ResolveExistingEntry(relativeSourcePath);
         var destinationDirectory = ResolvePath(relativeDestinationDirectory, allowRoot: true);
         EnsureDirectoryExists(destinationDirectory);
         EnsureNoReparsePoints(destinationDirectory);
 
-        var sourceDirectory = Path.GetDirectoryName(sourcePath)!;
-        if (string.Equals(sourceDirectory, destinationDirectory, _pathComparison))
-        {
-            throw new FileOperationException(
-                FileOperationErrorKind.InvalidOperation,
-                "文件已经位于目标文件夹中。");
-        }
+        EnsureValidDestination(source, destinationDirectory, "移动");
 
-        var destinationPath = Path.Combine(destinationDirectory, Path.GetFileName(sourcePath));
+        var destinationPath = Path.Combine(destinationDirectory, Path.GetFileName(source.Path));
         if (Path.Exists(destinationPath))
         {
             throw new FileOperationException(
                 FileOperationErrorKind.NameConflict,
-                "目标文件夹中已经存在同名文件。");
+                "目标文件夹中已经存在同名项目。");
         }
 
-        File.Move(sourcePath, destinationPath, overwrite: false);
+        if (source.Kind == FileEntryKind.Directory)
+        {
+            EnsureTreeHasNoReparsePoints(source.Path);
+            Directory.Move(source.Path, destinationPath);
+            return;
+        }
+
+        File.Move(source.Path, destinationPath, overwrite: false);
     }
 
-    private void Delete(string relativeFilePath)
+    private void Copy(
+        string relativeSourcePath,
+        string relativeDestinationDirectory,
+        CancellationToken cancellationToken)
     {
-        File.Delete(ResolveExistingFile(relativeFilePath));
+        var source = ResolveExistingEntry(relativeSourcePath);
+        var destinationDirectory = ResolvePath(relativeDestinationDirectory, allowRoot: true);
+        EnsureDirectoryExists(destinationDirectory);
+        EnsureNoReparsePoints(destinationDirectory);
+        EnsureValidDestination(source, destinationDirectory, "复制");
+
+        var destinationPath = Path.Combine(destinationDirectory, Path.GetFileName(source.Path));
+        if (Path.Exists(destinationPath))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.NameConflict,
+                "目标文件夹中已经存在同名项目。");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (source.Kind == FileEntryKind.Directory)
+        {
+            CopyDirectoryAtomically(source.Path, destinationPath, cancellationToken);
+            return;
+        }
+
+        CopyFileAtomically(source.Path, destinationPath, cancellationToken);
+    }
+
+    private void CopyDirectoryAtomically(
+        string sourceDirectory,
+        string destinationDirectory,
+        CancellationToken cancellationToken)
+    {
+        EnsureTreeHasNoReparsePoints(sourceDirectory);
+        var stagingDirectory = CreateStagingPath(
+            Path.GetDirectoryName(destinationDirectory)!,
+            Path.GetFileName(destinationDirectory),
+            isDirectory: true);
+
+        try
+        {
+            CopyDirectoryContents(
+                sourceDirectory,
+                stagingDirectory,
+                cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (Path.Exists(destinationDirectory))
+            {
+                throw new FileOperationException(
+                    FileOperationErrorKind.NameConflict,
+                    "目标文件夹中已经存在同名项目。");
+            }
+
+            Directory.Move(stagingDirectory, destinationDirectory);
+        }
+        catch
+        {
+            TryDeleteDirectory(stagingDirectory);
+            throw;
+        }
+    }
+
+    private void CopyDirectoryContents(
+        string sourceDirectory,
+        string destinationDirectory,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var sourceInfo = new DirectoryInfo(sourceDirectory);
+        EnsureNoReparsePoint(sourceInfo);
+
+        Directory.CreateDirectory(destinationDirectory);
+        foreach (var entry in sourceInfo.EnumerateFileSystemInfos())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var entryInfo = entry;
+            EnsureNoReparsePoint(entryInfo);
+
+            var destinationPath = Path.Combine(destinationDirectory, entry.Name);
+            if (entry is DirectoryInfo)
+            {
+                CopyDirectoryContents(entry.FullName, destinationPath, cancellationToken);
+            }
+            else
+            {
+                CopyFileContents(
+                    entry.FullName,
+                    destinationPath,
+                    cancellationToken);
+            }
+        }
+
+        Directory.SetLastWriteTimeUtc(destinationDirectory, sourceInfo.LastWriteTimeUtc);
+    }
+
+    private void CopyFileAtomically(
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken)
+    {
+        var stagingPath = CreateStagingPath(
+            Path.GetDirectoryName(destinationPath)!,
+            Path.GetFileName(destinationPath),
+            isDirectory: false);
+
+        try
+        {
+            CopyFileContents(sourcePath, stagingPath, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (Path.Exists(destinationPath))
+            {
+                throw new FileOperationException(
+                    FileOperationErrorKind.NameConflict,
+                    "目标文件夹中已经存在同名项目。");
+            }
+
+            File.Move(stagingPath, destinationPath, overwrite: false);
+        }
+        catch
+        {
+            TryDeleteFile(stagingPath);
+            throw;
+        }
+    }
+
+    private static void CopyFileContents(
+        string sourcePath,
+        string destinationPath,
+        CancellationToken cancellationToken)
+    {
+        const int bufferSize = 81920;
+        using var source = new FileStream(
+            sourcePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize,
+            FileOptions.SequentialScan);
+        using var destination = new FileStream(
+            destinationPath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize,
+            FileOptions.SequentialScan);
+
+        var buffer = new byte[bufferSize];
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytesRead = source.Read(buffer, 0, buffer.Length);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            destination.Write(buffer, 0, bytesRead);
+        }
+
+        destination.Flush(flushToDisk: true);
+        File.SetLastWriteTimeUtc(destinationPath, File.GetLastWriteTimeUtc(sourcePath));
+    }
+
+    private void Delete(
+        string relativePath,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var entry = ResolveExistingEntry(relativePath);
+        if (entry.Kind == FileEntryKind.File)
+        {
+            File.Delete(entry.Path);
+            return;
+        }
+
+        EnsureTreeHasNoReparsePoints(entry.Path);
+        Directory.Delete(entry.Path, recursive: true);
+    }
+
+    private void CreateDirectory(
+        string relativeParentDirectory,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var parentDirectory = ResolvePath(relativeParentDirectory, allowRoot: true);
+        EnsureDirectoryExists(parentDirectory);
+        EnsureNoReparsePoints(parentDirectory);
+
+        var normalizedName = ValidateDirectoryName(name);
+        var directoryPath = Path.Combine(parentDirectory, normalizedName);
+        if (!IsInsideRoot(directoryPath))
+        {
+            throw InvalidPath();
+        }
+
+        if (Path.Exists(directoryPath))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.NameConflict,
+                "当前文件夹中已经存在同名项目。");
+        }
+
+        Directory.CreateDirectory(directoryPath);
+    }
+
+    private void EnsureValidDestination(
+        ResolvedEntry source,
+        string destinationDirectory,
+        string operation)
+    {
+        var sourceDirectory = Path.GetDirectoryName(source.Path)!;
+        if (string.Equals(sourceDirectory, destinationDirectory, _pathComparison))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                $"项目已经位于目标文件夹中，无法{operation}。");
+        }
+
+        if (source.Kind == FileEntryKind.Directory &&
+            IsSameOrDescendant(destinationDirectory, source.Path))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                $"不能将文件夹{operation}到自身或其子文件夹中。");
+        }
+    }
+
+    private bool IsSameOrDescendant(string candidate, string directory)
+    {
+        if (string.Equals(candidate, directory, _pathComparison))
+        {
+            return true;
+        }
+
+        var prefix = Path.EndsInDirectorySeparator(directory)
+            ? directory
+            : directory + Path.DirectorySeparatorChar;
+        return candidate.StartsWith(prefix, _pathComparison);
+    }
+
+    private string CreateStagingPath(
+        string parentDirectory,
+        string itemName,
+        bool isDirectory)
+    {
+        while (true)
+        {
+            var suffix = isDirectory ? ".filemanager-copy" : ".filemanager-copy.tmp";
+            var stagingPath = Path.Combine(
+                parentDirectory,
+                $".{itemName}.{Guid.NewGuid():N}{suffix}");
+            if (!Path.Exists(stagingPath))
+            {
+                return stagingPath;
+            }
+        }
+    }
+
+    private static string ValidateDirectoryName(string name)
+    {
+        var normalizedName = name?.Trim() ?? string.Empty;
+        if (normalizedName.Length == 0 ||
+            normalizedName is "." or ".." ||
+            normalizedName.Contains('/') ||
+            normalizedName.Contains('\\') ||
+            normalizedName.Contains('\0') ||
+            normalizedName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            normalizedName.EndsWith(' ') ||
+            normalizedName.EndsWith('.'))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                "文件夹名称无效，请使用不包含路径分隔符的名称。");
+        }
+
+        return normalizedName;
+    }
+
+    private ResolvedEntry ResolveExistingEntry(string relativePath)
+    {
+        var path = ResolvePath(relativePath, allowRoot: false);
+        if (Directory.Exists(path))
+        {
+            EnsureNoReparsePoints(path);
+            return new ResolvedEntry(path, FileEntryKind.Directory);
+        }
+
+        if (File.Exists(path))
+        {
+            EnsureNoReparsePoints(path);
+            return new ResolvedEntry(path, FileEntryKind.File);
+        }
+
+        throw new FileOperationException(
+            FileOperationErrorKind.NotFound,
+            "文件或文件夹不存在。");
     }
 
     private string ResolveExistingFile(string relativeFilePath)
     {
-        var path = ResolvePath(relativeFilePath, allowRoot: false);
-        if (Directory.Exists(path))
+        var entry = ResolveExistingEntry(relativeFilePath);
+        if (entry.Kind == FileEntryKind.Directory)
         {
             throw new FileOperationException(
                 FileOperationErrorKind.InvalidOperation,
                 "此操作只能用于文件，不能用于文件夹。");
         }
 
-        if (!File.Exists(path))
-        {
-            throw new FileOperationException(FileOperationErrorKind.NotFound, "文件不存在。");
-        }
+        return entry.Path;
+    }
 
-        EnsureNoReparsePoints(path);
-        return path;
+    private void EnsureTreeHasNoReparsePoints(string directoryPath)
+    {
+        var pending = new Stack<string>();
+        pending.Push(directoryPath);
+
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            var currentInfo = new DirectoryInfo(current);
+            EnsureNoReparsePoint(currentInfo);
+
+            foreach (var entry in currentInfo.EnumerateFileSystemInfos())
+            {
+                EnsureNoReparsePoint(entry);
+                if (entry is DirectoryInfo)
+                {
+                    pending.Push(entry.FullName);
+                }
+            }
+        }
+    }
+
+    private static void EnsureNoReparsePoint(FileSystemInfo entry)
+    {
+        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw InvalidPath();
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch
+        {
+        }
     }
 
     private string ResolvePath(string? relativePath, bool allowRoot)
@@ -401,4 +775,8 @@ public sealed class LocalFileService
             "文件或文件夹不存在。",
             exception);
     }
+
+    private sealed record ResolvedEntry(
+        string Path,
+        FileEntryKind Kind);
 }
