@@ -8,14 +8,16 @@
             FileManager.Service.LocalFileService fileService,
             FileManager.Maui.Services.IncomingImportTracker incomingImports,
             FileManager.Maui.Services.FileChangeNotifier fileChanges,
-            FileManager.Maui.Services.IExternalFileOpener externalFileOpener)
+            FileManager.Maui.Services.IExternalFileOpener externalFileOpener,
+            FileManager.Maui.Services.IFilePreviewNavigator previewNavigator)
         {
             InitializeComponent();
             _fileManager = new FileManager.Maui.Views.FileManagerView(
                 fileService,
                 incomingImports,
                 fileChanges,
-                externalFileOpener);
+                externalFileOpener,
+                previewNavigator);
             PageRoot.Children.Add(_fileManager);
         }
 

@@ -30,14 +30,16 @@ public partial class FileManagerView : ContentView
         LocalFileService service,
         IncomingImportTracker incomingImports,
         FileChangeNotifier fileChanges,
-        IExternalFileOpener externalFileOpener)
+        IExternalFileOpener externalFileOpener,
+        IFilePreviewNavigator previewNavigator)
     {
         InitializeComponent();
         _viewModel = new FileManagerViewModel(
             service,
             incomingImports,
             fileChanges,
-            externalFileOpener);
+            externalFileOpener,
+            previewNavigator);
         _viewModel.VisibleEntries.CollectionChanged += OnEntriesChanged;
         BindingContext = _viewModel;
         Loaded += OnLoaded;

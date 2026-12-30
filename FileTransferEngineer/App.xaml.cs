@@ -12,13 +12,15 @@ namespace FileTransferEngineer
         private readonly IncomingImportTracker _incomingImports;
         private readonly FileChangeNotifier _fileChanges;
         private readonly IExternalFileOpener _externalFileOpener;
+        private readonly IFilePreviewNavigator _previewNavigator;
 
         public App(
             LocalFileService fileService,
             PhoneWebDavService webDav,
             IncomingImportTracker incomingImports,
             FileChangeNotifier fileChanges,
-            IExternalFileOpener externalFileOpener)
+            IExternalFileOpener externalFileOpener,
+            IFilePreviewNavigator previewNavigator)
         {
             InitializeComponent();
             _fileService = fileService;
@@ -26,6 +28,7 @@ namespace FileTransferEngineer
             _incomingImports = incomingImports;
             _fileChanges = fileChanges;
             _externalFileOpener = externalFileOpener;
+            _previewNavigator = previewNavigator;
             AppThemeService.Initialize();
             _ = _webDav.RestoreAsync();
         }
@@ -36,7 +39,8 @@ namespace FileTransferEngineer
                 _fileService,
                 _incomingImports,
                 _fileChanges,
-                _externalFileOpener));
+                _externalFileOpener,
+                _previewNavigator));
         }
     }
 }

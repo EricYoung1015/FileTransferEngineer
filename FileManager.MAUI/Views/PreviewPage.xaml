@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FileManager.Maui.Views.PreviewPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    BackgroundColor="{AppThemeBinding Light=#f4f5f7, Dark=#14171c}"
+    Shell.NavBarIsVisible="False">
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Border
+            Grid.Row="0"
+            Margin="10,8,10,0"
+            Padding="6"
+            BackgroundColor="{AppThemeBinding Light=#ffffff, Dark=#20242b}"
+            StrokeThickness="0"
+            StrokeShape="RoundRectangle 16">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <Button
+                    x:Name="BackButton"
+                    Grid.Column="0"
+                    Text="返回"
+                    Padding="13,8"
+                    CornerRadius="10"
+                    BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light=#252b34, Dark=#f0f2f5}"
+                    Clicked="OnBackClicked" />
+                <VerticalStackLayout
+                    Grid.Column="1"
+                    VerticalOptions="Center"
+                    Spacing="0">
+                    <Label
+                        x:Name="TitleLabel"
+                        FontSize="16"
+                        FontAttributes="Bold"
+                        LineBreakMode="TailTruncation"
+                        HorizontalTextAlignment="Center"
+                        TextColor="{AppThemeBinding Light=#20242a, Dark=#f4f5f7}" />
+                    <Label
+                        x:Name="SubtitleLabel"
+                        FontSize="11"
+                        LineBreakMode="TailTruncation"
+                        HorizontalTextAlignment="Center"
+                        TextColor="{AppThemeBinding Light=#69717d, Dark=#9ea6b2}" />
+                </VerticalStackLayout>
+                <Button
+                    x:Name="OpenWithButton"
+                    Grid.Column="2"
+                    Text="打开方式"
+                    Padding="12,8"
+                    CornerRadius="10"
+                    Clicked="OnOpenWithClicked"
+                    BackgroundColor="{AppThemeBinding Light=#e8edf7, Dark=#2d3a51}"
+                    TextColor="{AppThemeBinding Light=#234d8d, Dark=#b9d1ff}" />
+            </Grid>
+        </Border>
+
+        <Border
+            x:Name="NoticeBorder"
+            Grid.Row="1"
+            IsVisible="False"
+            Margin="12,8,12,0"
+            Padding="11,8"
+            BackgroundColor="{AppThemeBinding Light=#fff8e6, Dark=#3a3019}"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light=#e3d5ae, Dark=#66522a}"
+            StrokeShape="RoundRectangle 10">
+            <Label
+                x:Name="NoticeLabel"
+                FontSize="12"
+                TextColor="{AppThemeBinding Light=#604b19, Dark=#f0d89e}" />
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,8,0,0">
+            <ContentView x:Name="ContentSlot" />
+
+            <Grid
+                x:Name="LoadingView"
+                IsVisible="True"
+                BackgroundColor="{AppThemeBinding Light=#f4f5f7, Dark=#14171c}">
+                <VerticalStackLayout
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    Spacing="14">
+                    <ActivityIndicator IsRunning="True" />
+                    <Label
+                        x:Name="LoadingLabel"
+                        FontSize="14"
+                        HorizontalTextAlignment="Center"
+                        TextColor="{AppThemeBinding Light=#56606d, Dark=#c3cad3}" />
+                </VerticalStackLayout>
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

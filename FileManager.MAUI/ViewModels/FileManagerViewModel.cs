@@ -13,11 +13,13 @@ public partial class FileManagerViewModel : ObservableObject
     private readonly IncomingImportTracker _incomingImports;
     private readonly FileChangeNotifier _fileChanges;
     private readonly IExternalFileOpener _externalFileOpener;
+    private readonly IFilePreviewNavigator _previewNavigator;
     private CancellationTokenSource _lifetimeCancellation = new();
     private CancellationTokenSource? _toastCancellation;
     private CancellationTokenSource? _externalRefreshCancellation;
     private CancellationTokenSource? _operationCancellation;
     private bool _isOperationRunning;
+    private bool _isPreviewOpening;
     private DateTimeOffset _navigationNotBefore;
     private string _currentDirectory = string.Empty;
     private string _returnDirectory = string.Empty;
@@ -63,16 +65,19 @@ public partial class FileManagerViewModel : ObservableObject
         LocalFileService service,
         IncomingImportTracker incomingImports,
         FileChangeNotifier fileChanges,
-        IExternalFileOpener externalFileOpener)
+        IExternalFileOpener externalFileOpener,
+        IFilePreviewNavigator previewNavigator)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(incomingImports);
         ArgumentNullException.ThrowIfNull(fileChanges);
         ArgumentNullException.ThrowIfNull(externalFileOpener);
+        ArgumentNullException.ThrowIfNull(previewNavigator);
         _service = service;
         _incomingImports = incomingImports;
         _fileChanges = fileChanges;
         _externalFileOpener = externalFileOpener;
+        _previewNavigator = previewNavigator;
         _incomingImports.Changed += OnIncomingImportsChanged;
         _fileChanges.Changed += OnFilesChanged;
     }
@@ -1006,37 +1011,37 @@ public partial class FileManagerViewModel : ObservableObject
 
     private async Task OpenPreviewAsync(FileRow file)
     {
-        if (IsBusy || file.IsDirectory)
+        if (IsBusy || file.IsDirectory || _isPreviewOpening)
         {
             return;
         }
 
-        IsPreviewOverlayVisible = false;
+        _isPreviewOpening = true;
         HideError();
-        SetBusy(true, "正在打开...");
-
         try
         {
-            var preview = await _service.GetPreviewAsync(
+            var fullPath = await _service.GetFilePathAsync(
                 file.Entry.RelativePath,
                 _lifetimeCancellation.Token);
-
-            ShowPreview(file.Name, preview);
+            await _previewNavigator.OpenAsync(
+                new PreviewSourceFile(
+                    file.Entry.RelativePath,
+                    fullPath,
+                    file.Name,
+                    file.Entry.Size ?? new FileInfo(fullPath).Length,
+                    file.Entry.ModifiedAt),
+                _lifetimeCancellation.Token);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (FileOperationException exception)
-        {
-            ShowError(GetFriendlyMessage(exception));
-        }
         catch
         {
-            ShowError("无法打开文件，请稍后重试。");
+            ShowError("无法打开预览页面，请稍后重试。");
         }
         finally
         {
-            SetBusy(false);
+            _isPreviewOpening = false;
         }
     }
 

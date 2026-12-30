@@ -11,7 +11,29 @@ public interface IExternalFileOpener
         string filePath,
         string displayName,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PreviewAppOption>> GetOpenOptionsAsync(
+        string filePath,
+        string mimeType,
+        CancellationToken cancellationToken = default);
+
+    Task OpenWithAsync(
+        string filePath,
+        string displayName,
+        string mimeType,
+        PreviewAppOption? application = null,
+        CancellationToken cancellationToken = default);
+
+    Task InstallAndroidPackageAsync(
+        string filePath,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record PreviewAppOption(
+    string Label,
+    string PackageName,
+    string ActivityName,
+    bool IsRecommended);
 
 public sealed class ExternalFileOpenException : Exception
 {

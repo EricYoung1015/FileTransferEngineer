@@ -3,4 +3,7 @@
     <files-path
         name="file_manager"
         path="FileManager/" />
+    <cache-path
+        name="preview_staging"
+        path="preview/" />
 </paths>
