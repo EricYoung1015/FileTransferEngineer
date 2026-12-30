@@ -10,8 +10,11 @@ namespace FileManager.Maui.ViewModels;
 public partial class FileManagerViewModel : ObservableObject
 {
     private readonly LocalFileService _service;
+    private readonly IncomingImportTracker _incomingImports;
+    private readonly FileChangeNotifier _fileChanges;
     private CancellationTokenSource _lifetimeCancellation = new();
     private CancellationTokenSource? _toastCancellation;
+    private CancellationTokenSource? _externalRefreshCancellation;
     private CancellationTokenSource? _operationCancellation;
     private bool _isOperationRunning;
     private DateTimeOffset _navigationNotBefore;
@@ -52,11 +55,21 @@ public partial class FileManagerViewModel : ObservableObject
     private bool _isUnsupportedPreviewVisible;
     private string _unsupportedPreviewMessage = string.Empty;
     private bool _isTruncatedMessageVisible;
+    private bool _isActive;
 
-    public FileManagerViewModel(LocalFileService service)
+    public FileManagerViewModel(
+        LocalFileService service,
+        IncomingImportTracker incomingImports,
+        FileChangeNotifier fileChanges)
     {
         ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(incomingImports);
+        ArgumentNullException.ThrowIfNull(fileChanges);
         _service = service;
+        _incomingImports = incomingImports;
+        _fileChanges = fileChanges;
+        _incomingImports.Changed += OnIncomingImportsChanged;
+        _fileChanges.Changed += OnFilesChanged;
     }
 
     public ObservableCollection<FileRow> Entries
@@ -322,22 +335,122 @@ public partial class FileManagerViewModel : ObservableObject
 
     public async Task ActivateAsync()
     {
+        if (_isActive)
+        {
+            return;
+        }
+
+        _isActive = true;
         if (_lifetimeCancellation.IsCancellationRequested)
         {
             _lifetimeCancellation.Dispose();
             _lifetimeCancellation = new CancellationTokenSource();
         }
 
-        await LoadDirectoryAsync(_currentDirectory);
+        var notices = _incomingImports.TakePending();
+        var directory = notices.Any(notice => notice.OpenInbox)
+            ? IncomingFileImportService.InboxDirectoryName
+            : _currentDirectory;
+        await LoadDirectoryAsync(directory);
+
+        if (_isActive && notices.Count > 0)
+        {
+            ShowToast(notices[^1].Message);
+        }
     }
 
     public void Deactivate()
     {
+        _isActive = false;
         _lifetimeCancellation.Cancel();
+        _externalRefreshCancellation?.Cancel();
         _toastCancellation?.Cancel();
         ClearClipboard();
         IsHeaderMenuVisible = false;
         CloseActionSheets();
+    }
+
+    private void OnIncomingImportsChanged(object? sender, EventArgs e)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(ProcessIncomingImportNoticesAsync);
+    }
+
+    private async void ProcessIncomingImportNoticesAsync()
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        var notices = _incomingImports.TakePending();
+        if (notices.Count == 0)
+        {
+            return;
+        }
+
+        if (notices.Any(notice => notice.OpenInbox))
+        {
+            await LoadDirectoryAsync(IncomingFileImportService.InboxDirectoryName);
+        }
+
+        if (_isActive && notices.Count > 0)
+        {
+            ShowToast(notices[^1].Message);
+        }
+    }
+
+    private void OnFilesChanged(object? sender, EventArgs e)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(ScheduleExternalRefresh);
+    }
+
+    private void ScheduleExternalRefresh()
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        _externalRefreshCancellation?.Cancel();
+        _externalRefreshCancellation?.Dispose();
+        _externalRefreshCancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(
+                _lifetimeCancellation.Token);
+        _ = RefreshAfterExternalChangeAsync(
+            _externalRefreshCancellation.Token);
+    }
+
+    private async Task RefreshAfterExternalChangeAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Coalesce bursts of uploads and wait until the finished uploader
+            // response is visible to the file system.
+            await Task.Delay(TimeSpan.FromMilliseconds(180), cancellationToken);
+            while (_isActive && IsBusy)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(120), cancellationToken);
+            }
+
+            if (_isActive)
+            {
+                await LoadDirectoryAsync(_currentDirectory);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     public void SetListFooterHeight(double height)
@@ -352,6 +465,7 @@ public partial class FileManagerViewModel : ObservableObject
             source is null ||
             target is null ||
             !target.IsDirectory ||
+            source.IsPinned ||
             ReferenceEquals(source, target))
         {
             return false;
@@ -484,6 +598,12 @@ public partial class FileManagerViewModel : ObservableObject
             return;
         }
 
+        if (row.IsPinned)
+        {
+            ShowToast("收件箱固定显示，不能移动或删除。");
+            return;
+        }
+
         CloseActionSheets();
         _activeItem = row;
         ActionTitle = row.Name;
@@ -529,6 +649,12 @@ public partial class FileManagerViewModel : ObservableObject
             return;
         }
 
+        if (item.IsPinned)
+        {
+            ShowToast("收件箱固定显示，不能移动。");
+            return;
+        }
+
         _movingItem = item;
         _returnDirectory = _currentDirectory;
         IsChoosingDestination = true;
@@ -563,6 +689,12 @@ public partial class FileManagerViewModel : ObservableObject
 
         if (item is null)
         {
+            return;
+        }
+
+        if (item.IsPinned)
+        {
+            ShowToast("收件箱固定显示，不能删除。");
             return;
         }
 
@@ -840,9 +972,35 @@ public partial class FileManagerViewModel : ObservableObject
 
             _currentDirectory = directory;
             Entries.Clear();
+            if (directory.Length == 0)
+            {
+                var inbox = entries.FirstOrDefault(entry =>
+                    entry.Kind == FileEntryKind.Directory &&
+                    string.Equals(
+                        entry.Name,
+                        IncomingFileImportService.InboxDirectoryName,
+                        StringComparison.Ordinal));
+                Entries.Add(new FileRow(
+                    inbox ?? new FileEntry(
+                        IncomingFileImportService.InboxDirectoryName,
+                        IncomingFileImportService.InboxDirectoryName,
+                        FileEntryKind.Directory,
+                        null,
+                        DateTimeOffset.Now),
+                    isPinned: true));
+            }
+
             foreach (var entry in entries)
             {
-                Entries.Add(new FileRow(entry));
+                if (directory.Length > 0 ||
+                    entry.Kind != FileEntryKind.Directory ||
+                    !string.Equals(
+                        entry.Name,
+                        IncomingFileImportService.InboxDirectoryName,
+                        StringComparison.Ordinal))
+                {
+                    Entries.Add(new FileRow(entry));
+                }
             }
 
             ApplyFilter();

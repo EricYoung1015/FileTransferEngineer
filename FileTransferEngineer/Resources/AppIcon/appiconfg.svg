@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg width="456" height="456" viewBox="0 0 456 456" xmlns="http://www.w3.org/2000/svg">
-  <path d="M126 165c0-22 18-40 40-40h54l28 30h42c22 0 40 18 40 40v106c0 22-18 40-40 40H166c-22 0-40-18-40-40Z" fill="#007AFF"/>
-  <path d="M126 206h204v95c0 22-18 40-40 40H166c-22 0-40-18-40-40Z" fill="#0A84FF"/>
-  <path d="M174 246h108" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
-</svg>

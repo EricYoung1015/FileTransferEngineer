@@ -4,10 +4,16 @@
     {
         private readonly FileManager.Maui.Views.FileManagerView _fileManager;
 
-        public MainPage(FileManager.Service.LocalFileService fileService)
+        public MainPage(
+            FileManager.Service.LocalFileService fileService,
+            FileManager.Maui.Services.IncomingImportTracker incomingImports,
+            FileManager.Maui.Services.FileChangeNotifier fileChanges)
         {
             InitializeComponent();
-            _fileManager = new FileManager.Maui.Views.FileManagerView(fileService);
+            _fileManager = new FileManager.Maui.Views.FileManagerView(
+                fileService,
+                incomingImports,
+                fileChanges);
             PageRoot.Children.Add(_fileManager);
         }
 

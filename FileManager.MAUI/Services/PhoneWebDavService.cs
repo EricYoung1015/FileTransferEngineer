@@ -13,8 +13,15 @@ public sealed class PhoneWebDavService : IAsyncDisposable
     private const string FixedUserName = "filemanager";
     private const int PreferredPort = 8080;
     private const int LastFallbackPort = 8099;
+    private readonly FileChangeNotifier _fileChanges;
     private EmbeddedWebDavServer? _server;
     private string? _currentPassword;
+
+    public PhoneWebDavService(FileChangeNotifier fileChanges)
+    {
+        ArgumentNullException.ThrowIfNull(fileChanges);
+        _fileChanges = fileChanges;
+    }
 
     public event EventHandler? StateChanged;
 
@@ -79,7 +86,12 @@ public sealed class PhoneWebDavService : IAsyncDisposable
         var selectedPort = PreferredPort;
         for (var port = PreferredPort; port <= LastFallbackPort; port++)
         {
-            var candidate = new EmbeddedWebDavServer(RootPath, port, FixedUserName, password);
+            var candidate = new EmbeddedWebDavServer(
+                RootPath,
+                port,
+                FixedUserName,
+                password,
+                _fileChanges.Notify);
             try
             {
                 await candidate.StartAsync(port, wifiAddress);
@@ -94,7 +106,12 @@ public sealed class PhoneWebDavService : IAsyncDisposable
         }
         if (server is null)
         {
-            server = new EmbeddedWebDavServer(RootPath, 0, FixedUserName, password);
+            server = new EmbeddedWebDavServer(
+                RootPath,
+                0,
+                FixedUserName,
+                password,
+                _fileChanges.Notify);
             await server.StartAsync(0, wifiAddress);
             selectedPort = server.Port;
         }

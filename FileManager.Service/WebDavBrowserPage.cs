@@ -19,7 +19,7 @@ internal static class WebDavBrowserPage
         html.Append("<title>").Append(E(title)).Append("</title></head><body>");
         html.Append("<header class=\"topbar\"><div class=\"topinner\"><div class=\"brand\"><div class=\"logo\">")
             .Append(FolderIcon("logo-svg"))
-            .Append("</div><div><h1>我的手机</h1><p>FileTransferEngineer · Wi-Fi 文件共享</p></div></div>")
+            .Append("</div><div><h1>我的手机</h1><p>文件传输工程师 · Wi-Fi 文件共享</p></div></div>")
             .Append("<button class=\"primary\" id=\"uploadButton\" type=\"button\">上传文件")
             .Append("</button><input id=\"fileInput\" type=\"file\" multiple hidden></div></header>");
 
@@ -73,6 +73,12 @@ internal static class WebDavBrowserPage
     private static void AppendItem(StringBuilder html, FileSystemInfo entry, string relativePath, string currentHref)
     {
         var directory = entry is DirectoryInfo;
+        var isPinnedInbox = directory &&
+                            relativePath.Length == 0 &&
+                            string.Equals(
+                                entry.Name,
+                                IncomingFileImportService.InboxDirectoryName,
+                                StringComparison.OrdinalIgnoreCase);
         var size = directory ? 0 : ((FileInfo)entry).Length;
         var modified = entry.LastWriteTimeUtc;
         var href = currentHref + Uri.EscapeDataString(entry.Name) + (directory ? "/" : string.Empty);
@@ -83,22 +89,32 @@ internal static class WebDavBrowserPage
         var date = modified.ToLocalTime().ToString(relativePath.Length == 0 ? "yyyy-MM-dd HH:mm" : "MM-dd HH:mm", CultureInfo.InvariantCulture);
         html.Append("<article class=\"item\" data-name=\"").Append(E(entry.Name.ToLowerInvariant()))
             .Append("\" data-date=\"").Append(modified.Ticks).Append("\" data-size=\"").Append(size)
-            .Append("\" data-kind=\"").Append(kind).Append("\"><label class=\"check\"><input type=\"checkbox\" class=\"pick\"></label>")
-            .Append("<a class=\"itemLink\" href=\"").Append(href).Append("\" ").Append(directory ? string.Empty : "target=\"_blank\"")
+            .Append("\" data-kind=\"").Append(kind).Append("\" data-protected=\"")
+            .Append(isPinnedInbox ? "true" : "false").Append("\">");
+        if (!isPinnedInbox)
+        {
+            html.Append("<label class=\"check\"><input type=\"checkbox\" class=\"pick\"></label>");
+        }
+
+        html.Append("<a class=\"itemLink\" href=\"").Append(href).Append("\" ").Append(directory ? string.Empty : "target=\"_blank\"")
             .Append("><div class=\"icon ").Append(kind).Append("\">").Append(directory ? FolderIcon("card-folder") : FileIcon(entry.Extension))
             .Append("</div><div class=\"info\"><div class=\"name\">").Append(E(entry.Name)).Append("</div><div class=\"detail\">")
-            .Append(E(directory ? detail : $"{detail} · {date}")).Append("</div></div></a>")
-            .Append("<button class=\"more\" type=\"button\" aria-label=\"更多操作\">•••</button>")
-            .Append("<div class=\"itemMenu\" hidden>");
-        if (directory)
+            .Append(E(directory ? detail : $"{detail} · {date}")).Append("</div></div></a>");
+        if (!isPinnedInbox)
         {
-            html.Append("<button type=\"button\" class=\"openFolder\">打开</button>");
+            html.Append("<button class=\"more\" type=\"button\" aria-label=\"更多操作\">•••</button>")
+                .Append("<div class=\"itemMenu\" hidden>");
+            if (directory)
+            {
+                html.Append("<button type=\"button\" class=\"openFolder\">打开</button>");
+            }
+            else
+            {
+                html.Append("<a href=\"").Append(href).Append("\" download>下载</a>");
+            }
+            html.Append("<button type=\"button\" class=\"deleteOne dangerText\">删除</button></div>");
         }
-        else
-        {
-            html.Append("<a href=\"").Append(href).Append("\" download>下载</a>");
-        }
-        html.Append("<button type=\"button\" class=\"deleteOne dangerText\">删除</button></div></article>");
+        html.Append("</article>");
     }
 
     private static int CountChildren(string path)
@@ -178,8 +194,8 @@ internal static class WebDavBrowserPage
         document.getElementById('uploadButton').onclick=()=>fileInput.click();fileInput.onchange=()=>upload([...fileInput.files]);
         document.getElementById('newFolder').onclick=async()=>{const name=prompt('文件夹名称');if(!name)return;if(/[\\/]/.test(name)){showToast('名称不能包含斜杠',true);return}setBusy('正在新建文件夹',name);try{const r=await fetch(currentUrl(name,true),{method:'MKCOL'});if(!r.ok)throw new Error('新建文件夹失败');location.reload()}catch(e){stopBusy();showToast(e.message,true)}};
         document.getElementById('refresh').onclick=()=>location.reload();
-        async function remove(entries){if(!entries.length||!confirm('确定删除所选项目？此操作无法撤销。'))return;setBusy('正在删除','请稍候…');try{for(const el of entries){const a=el.querySelector('.itemLink'),url=a.href,dir=a.getAttribute('href').endsWith('/');const r=await fetch(url,{method:'DELETE'});if(!r.ok)throw new Error('删除失败：'+el.querySelector('.name').textContent)}location.reload()}catch(e){stopBusy();showToast(e.message,true)}}
-        document.querySelectorAll('.item').forEach(el=>{const pick=el.querySelector('.pick');pick.onchange=()=>{el.classList.toggle('selected',pick.checked);updateSelection()};const menu=el.querySelector('.itemMenu');el.querySelector('.more').onclick=e=>{e.stopPropagation();document.querySelectorAll('.itemMenu').forEach(m=>{if(m!==menu)m.hidden=true});menu.hidden=!menu.hidden};el.querySelector('.openFolder')?.addEventListener('click',()=>location.href=el.querySelector('.itemLink').href);el.querySelector('.deleteOne').onclick=()=>remove([el])});
+        async function remove(entries){entries=entries.filter(el=>el.dataset.protected!=='true');if(!entries.length||!confirm('确定删除所选项目？此操作无法撤销。'))return;setBusy('正在删除','请稍候…');try{for(const el of entries){const a=el.querySelector('.itemLink'),url=a.href;const r=await fetch(url,{method:'DELETE'});if(!r.ok)throw new Error('删除失败：'+el.querySelector('.name').textContent)}location.reload()}catch(e){stopBusy();showToast(e.message,true)}}
+        document.querySelectorAll('.item').forEach(el=>{const pick=el.querySelector('.pick');if(pick)pick.onchange=()=>{el.classList.toggle('selected',pick.checked);updateSelection()};const menu=el.querySelector('.itemMenu');el.querySelector('.more')?.addEventListener('click',e=>{e.stopPropagation();document.querySelectorAll('.itemMenu').forEach(m=>{if(m!==menu)m.hidden=true});menu.hidden=!menu.hidden});el.querySelector('.openFolder')?.addEventListener('click',()=>location.href=el.querySelector('.itemLink').href);el.querySelector('.deleteOne')?.addEventListener('click',()=>remove([el]))});
         document.onclick=()=>document.querySelectorAll('.itemMenu').forEach(m=>m.hidden=true);document.querySelector('.itemMenu')?.addEventListener('click',e=>e.stopPropagation());
         function selected(){return [...document.querySelectorAll('.pick:checked')].map(x=>x.closest('.item'))}function updateSelection(){const n=selected().length;document.getElementById('deleteSelected').hidden=n===0;document.getElementById('selectAll').checked=n>0&&n===document.querySelectorAll('.pick').length}
         document.getElementById('selectAll').onchange=e=>{document.querySelectorAll('.pick').forEach(p=>{p.checked=e.target.checked;p.closest('.item').classList.toggle('selected',p.checked)});updateSelection()};document.getElementById('deleteSelected').onclick=()=>remove(selected());

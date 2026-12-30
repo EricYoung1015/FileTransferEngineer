@@ -213,6 +213,16 @@ public sealed class LocalFileService
 
     private void Move(string relativeSourcePath, string relativeDestinationDirectory)
     {
+        if (string.Equals(
+                relativeSourcePath.Trim('/'),
+                IncomingFileImportService.InboxDirectoryName,
+                _pathComparison))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                "收件箱固定显示，不能移动。");
+        }
+
         var source = ResolveExistingEntry(relativeSourcePath);
         var destinationDirectory = ResolvePath(relativeDestinationDirectory, allowRoot: true);
         EnsureDirectoryExists(destinationDirectory);
@@ -409,6 +419,16 @@ public sealed class LocalFileService
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (string.Equals(
+                relativePath.Trim('/'),
+                IncomingFileImportService.InboxDirectoryName,
+                _pathComparison))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                "收件箱固定显示，不能删除。");
+        }
+
         var entry = ResolveExistingEntry(relativePath);
         if (entry.Kind == FileEntryKind.File)
         {

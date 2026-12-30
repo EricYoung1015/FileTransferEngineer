@@ -18,13 +18,19 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
     private readonly string _rootPrefix;
     private readonly string _userName;
     private readonly string _password;
+    private readonly Action? _onFilesChanged;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _browserSessions = new();
     private readonly ConcurrentDictionary<string, LoginState> _loginStates = new();
     private TcpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Task? _acceptLoop;
 
-    public EmbeddedWebDavServer(string rootDirectory, int port, string userName, string password)
+    public EmbeddedWebDavServer(
+        string rootDirectory,
+        int port,
+        string userName,
+        string password,
+        Action? onFilesChanged = null)
     {
         if (port is < 0 or > 65535)
         {
@@ -43,6 +49,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
             : _root + Path.DirectorySeparatorChar;
         _userName = userName;
         _password = password;
+        _onFilesChanged = onFilesChanged;
     }
 
     public bool IsRunning => _listener is not null;
@@ -153,7 +160,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
                     }
                     await WriteResponseAsync(
                         stream, 401, "Unauthorized", null, [],
-                        [("WWW-Authenticate", "Basic realm=\"FileTransferEngineer\", charset=\"UTF-8\"")],
+                        [("WWW-Authenticate", "Basic realm=\"文件传输工程师\", charset=\"UTF-8\"")],
                         cancellationToken);
                     return;
                 }
@@ -199,10 +206,12 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
                 await HandleGetAsync(stream, request, relative, path, token);
                 break;
             case "PUT":
+                EnsureNotPinnedInbox(relative, "不能替换固定的收件箱。");
                 await HandlePutAsync(stream, request, relative, path, token);
                 break;
             case "MKCOL":
                 Directory.CreateDirectory(path);
+                NotifyFilesChanged();
                 await WriteResponseAsync(stream, 201, "Created", null, [], [], token);
                 break;
             case "DELETE":
@@ -210,7 +219,9 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
                 {
                     throw new FileOperationException(FileOperationErrorKind.InvalidOperation, "不能删除共享根目录。");
                 }
+                EnsureNotPinnedInbox(relative, "收件箱固定显示，不能删除。");
                 DeleteEntry(path);
+                NotifyFilesChanged();
                 await WriteResponseAsync(stream, 204, "No Content", null, [], [], token);
                 break;
             case "MOVE":
@@ -341,7 +352,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
 
     private static byte[] BuildDirectoryPage(string relative, string path)
     {
-        var html = new StringBuilder("<!doctype html><meta charset=utf-8><title>FileTransferEngineer</title><h2>")
+        var html = new StringBuilder("<!doctype html><meta charset=utf-8><title>文件传输工程师</title><h2>")
             .Append(SecurityElement.Escape("/" + relative)).Append("</h2><ul>");
         if (relative.Length > 0)
         {
@@ -406,12 +417,18 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
         {
             try { File.Delete(staging); } catch { }
         }
+        NotifyFilesChanged();
         await WriteResponseAsync(stream, existed ? 204 : 201, existed ? "No Content" : "Created", null, [], [], token);
     }
 
     private async Task HandleMoveOrCopyAsync(
         NetworkStream stream, DavRequest request, string relative, string source, CancellationToken token)
     {
+        if (request.Method == "MOVE")
+        {
+            EnsureNotPinnedInbox(relative, "收件箱固定显示，不能移动。");
+        }
+
         if (relative.Length == 0 || !request.Headers.TryGetValue("destination", out var destinationValue) ||
             !Uri.TryCreate(destinationValue, UriKind.Absolute, out var destinationUri))
         {
@@ -419,6 +436,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
             return;
         }
         var destinationRelative = DecodeTarget(destinationUri.AbsolutePath);
+        EnsureNotPinnedInbox(destinationRelative, "不能覆盖固定的收件箱。");
         var destination = ResolvePath(destinationRelative);
         if (destinationRelative.Length == 0 ||
             destination.Equals(source, StringComparison.OrdinalIgnoreCase) ||
@@ -464,6 +482,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
         {
             File.Copy(source, destination);
         }
+        NotifyFilesChanged();
         await WriteResponseAsync(stream, 201, "Created", null, [], [], token);
     }
 
@@ -578,6 +597,31 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
         catch (UriFormatException exception)
         {
             throw new FileOperationException(FileOperationErrorKind.InvalidPath, "请求路径无效。", exception);
+        }
+    }
+
+    private static void EnsureNotPinnedInbox(string relative, string message)
+    {
+        if (string.Equals(
+                relative,
+                IncomingFileImportService.InboxDirectoryName,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new FileOperationException(
+                FileOperationErrorKind.InvalidOperation,
+                message);
+        }
+    }
+
+    private void NotifyFilesChanged()
+    {
+        try
+        {
+            _onFilesChanged?.Invoke();
+        }
+        catch
+        {
+            // A UI refresh failure must not make a completed file operation fail.
         }
     }
 

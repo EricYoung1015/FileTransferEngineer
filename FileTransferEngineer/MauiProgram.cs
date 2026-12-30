@@ -19,6 +19,11 @@ namespace FileTransferEngineer
 
             builder.Services.AddSingleton(_ => new LocalFileService(
                 Path.Combine(FileSystem.AppDataDirectory, "FileManager")));
+            builder.Services.AddSingleton(_ => new IncomingFileImportService(
+                Path.Combine(FileSystem.AppDataDirectory, "FileManager"),
+                Path.Combine(FileSystem.AppDataDirectory, "FileManagerImport")));
+            builder.Services.AddSingleton<IncomingImportTracker>();
+            builder.Services.AddSingleton<FileChangeNotifier>();
             builder.Services.AddSingleton<PhoneWebDavService>();
             builder.Services.AddTransient<SettingsViewModel>();
             builder.Services.AddTransient<FileManager.Maui.Views.SettingsPage>();

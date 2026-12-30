@@ -7,11 +7,14 @@ public sealed class FileRow : ObservableObject
 {
     private bool _isDropTarget;
 
-    public FileRow(FileEntry entry)
+    public FileRow(FileEntry entry, bool isPinned = false)
     {
         Entry = entry;
         IsFile = entry.Kind == FileEntryKind.File;
-        Details = IsFile
+        IsPinned = isPinned && !IsFile;
+        Details = IsPinned
+            ? "固定收件箱 · 其他应用保存的文件"
+            : IsFile
             ? $"{FormatSize(entry.Size ?? 0)} · {entry.ModifiedAt.ToLocalTime():yyyy-MM-dd HH:mm}"
             : $"文件夹 · {entry.ModifiedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
     }
@@ -24,13 +27,21 @@ public sealed class FileRow : ObservableObject
 
     public string CompactDetails => IsFile
         ? FormatSize(Entry.Size ?? 0)
-        : "文件夹";
+        : IsPinned
+            ? "固定"
+            : "文件夹";
 
     public bool IsFile { get; }
 
     public bool IsDirectory => !IsFile;
 
-    public string IconSource => IsFile ? "icon_file_tile.svg" : "icon_folder_tile.svg";
+    public bool IsPinned { get; }
+
+    public string IconSource => IsFile
+        ? "icon_file_tile.svg"
+        : IsPinned
+            ? "icon_inbox_tile.svg"
+            : "icon_folder_tile.svg";
 
     public bool IsDropTarget
     {

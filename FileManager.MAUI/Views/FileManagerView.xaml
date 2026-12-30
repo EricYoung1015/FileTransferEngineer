@@ -290,6 +290,12 @@
                                                 Value="True">
                                                 <Setter Property="Opacity" Value="0.12" />
                                             </DataTrigger>
+                                            <DataTrigger
+                                                TargetType="Border"
+                                                Binding="{Binding IsPinned}"
+                                                Value="True">
+                                                <Setter Property="IsVisible" Value="False" />
+                                            </DataTrigger>
                                         </Border.Triggers>
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer Tapped="OnItemActionsTapped" />

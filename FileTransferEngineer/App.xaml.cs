@@ -9,19 +9,30 @@ namespace FileTransferEngineer
     {
         private readonly LocalFileService _fileService;
         private readonly PhoneWebDavService _webDav;
+        private readonly IncomingImportTracker _incomingImports;
+        private readonly FileChangeNotifier _fileChanges;
 
-        public App(LocalFileService fileService, PhoneWebDavService webDav)
+        public App(
+            LocalFileService fileService,
+            PhoneWebDavService webDav,
+            IncomingImportTracker incomingImports,
+            FileChangeNotifier fileChanges)
         {
             InitializeComponent();
             _fileService = fileService;
             _webDav = webDav;
+            _incomingImports = incomingImports;
+            _fileChanges = fileChanges;
             AppThemeService.Initialize();
             _ = _webDav.RestoreAsync();
         }
 
         protected override Window CreateWindow(IActivationState? activationState)
         {
-            return new Window(new AppShell(_fileService));
+            return new Window(new AppShell(
+                _fileService,
+                _incomingImports,
+                _fileChanges));
         }
     }
 }

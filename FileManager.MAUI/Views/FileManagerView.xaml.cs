@@ -26,10 +26,13 @@ public partial class FileManagerView : ContentView
     private DateTimeOffset _tapNotBefore;
     private bool _footerUpdateScheduled;
 
-    public FileManagerView(LocalFileService service)
+    public FileManagerView(
+        LocalFileService service,
+        IncomingImportTracker incomingImports,
+        FileChangeNotifier fileChanges)
     {
         InitializeComponent();
-        _viewModel = new FileManagerViewModel(service);
+        _viewModel = new FileManagerViewModel(service, incomingImports, fileChanges);
         _viewModel.VisibleEntries.CollectionChanged += OnEntriesChanged;
         BindingContext = _viewModel;
         Loaded += OnLoaded;
@@ -116,6 +119,7 @@ public partial class FileManagerView : ContentView
     {
         var row = GetRow(sender);
         if (row is null ||
+            row.IsPinned ||
             !_viewModel.CanInteract)
         {
             e.Cancel = true;

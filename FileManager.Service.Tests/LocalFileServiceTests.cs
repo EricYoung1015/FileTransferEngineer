@@ -164,6 +164,38 @@ public sealed class LocalFileServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteAsync_RefusesPinnedInboxAndKeepsItsFiles()
+    {
+        var inbox = Directory.CreateDirectory(
+            Path.Combine(_root, IncomingFileImportService.InboxDirectoryName)).FullName;
+        var saved = Path.Combine(inbox, "received.txt");
+        await File.WriteAllTextAsync(saved, "keep me");
+
+        var exception = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.DeleteAsync(IncomingFileImportService.InboxDirectoryName));
+
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, exception.ErrorKind);
+        Assert.True(Directory.Exists(inbox));
+        Assert.Equal("keep me", await File.ReadAllTextAsync(saved));
+    }
+
+    [Fact]
+    public async Task MoveAsync_RefusesPinnedInbox()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, IncomingFileImportService.InboxDirectoryName));
+        Directory.CreateDirectory(Path.Combine(_root, "archive"));
+
+        var exception = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.MoveAsync(
+                IncomingFileImportService.InboxDirectoryName,
+                "archive"));
+
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, exception.ErrorKind);
+        Assert.True(Directory.Exists(
+            Path.Combine(_root, IncomingFileImportService.InboxDirectoryName)));
+    }
+
+    [Fact]
     public async Task MoveAsync_MovesDirectoryTree()
     {
         Directory.CreateDirectory(Path.Combine(_root, "inbox", "nested", "empty"));

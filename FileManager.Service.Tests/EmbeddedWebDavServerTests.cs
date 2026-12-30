@@ -13,7 +13,13 @@ public sealed class EmbeddedWebDavServerTests
     {
         var root = Path.Combine(Path.GetTempPath(), "fte-dav-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        await using var server = new EmbeddedWebDavServer(root, 0, "phone", "secret");
+        var changeNotifications = 0;
+        await using var server = new EmbeddedWebDavServer(
+            root,
+            0,
+            "phone",
+            "secret",
+            () => Interlocked.Increment(ref changeNotifications));
         await server.StartAsync(0, IPAddress.Loopback);
         Assert.InRange(server.Port, 1024, 65535);
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
@@ -57,6 +63,7 @@ public sealed class EmbeddedWebDavServerTests
             var delete = await http.SendAsync(Request("DELETE", new Uri(baseUri, "docs/moved.txt"), null));
             Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
             Assert.False(File.Exists(Path.Combine(root, "docs", "moved.txt")));
+            Assert.True(changeNotifications >= 4);
         }
         finally
         {
@@ -85,6 +92,58 @@ public sealed class EmbeddedWebDavServerTests
         finally
         {
             Directory.Delete(parent, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WebDav_client_cannot_delete_or_move_pinned_inbox()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "fte-dav-inbox-" + Guid.NewGuid().ToString("N"));
+        var inbox = Directory.CreateDirectory(
+            Path.Combine(root, IncomingFileImportService.InboxDirectoryName)).FullName;
+        var saved = Path.Combine(inbox, "received.txt");
+        await File.WriteAllTextAsync(saved, "keep me");
+        var port = GetFreePort();
+        await using var server = new EmbeddedWebDavServer(root, port, "phone", "secret");
+        await server.StartAsync(port, IPAddress.Loopback);
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        var baseUri = new Uri($"http://127.0.0.1:{port}/");
+        var inboxUri = new Uri(
+            $"http://127.0.0.1:{port}/{Uri.EscapeDataString(IncomingFileImportService.InboxDirectoryName)}/");
+        try
+        {
+            var browser = await http.SendAsync(Request("GET", baseUri, null));
+            Assert.Equal(HttpStatusCode.OK, browser.StatusCode);
+            var page = await browser.Content.ReadAsStringAsync();
+            var filesStart = page.IndexOf(
+                "<section class=\"files grid\" id=\"files\">",
+                StringComparison.Ordinal);
+            var filesEnd = page.IndexOf(
+                "</section></main>",
+                filesStart,
+                StringComparison.Ordinal);
+            Assert.True(filesStart >= 0 && filesEnd > filesStart);
+            var filesMarkup = page[filesStart..filesEnd];
+            Assert.Contains("data-protected=\"true\"", filesMarkup);
+            Assert.DoesNotContain("class=\"pick\"", filesMarkup);
+            Assert.DoesNotContain("class=\"more\"", filesMarkup);
+            Assert.DoesNotContain("deleteOne", filesMarkup);
+
+            var delete = await http.SendAsync(Request("DELETE", inboxUri, null));
+            Assert.False(delete.IsSuccessStatusCode);
+
+            var move = Request("MOVE", inboxUri, null);
+            move.Headers.TryAddWithoutValidation(
+                "Destination",
+                new Uri($"http://127.0.0.1:{port}/moved-inbox/").AbsoluteUri);
+            var moveResponse = await http.SendAsync(move);
+            Assert.False(moveResponse.IsSuccessStatusCode);
+
+            Assert.Equal("keep me", await File.ReadAllTextAsync(saved));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
