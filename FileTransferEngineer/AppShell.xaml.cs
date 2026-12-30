@@ -5,6 +5,9 @@
         public AppShell(FileManager.Service.LocalFileService fileService)
         {
             InitializeComponent();
+            Routing.RegisterRoute(
+                "settings",
+                typeof(FileManager.Maui.Views.SettingsPage));
             MainContent.Content = new MainPage(fileService);
         }
     }

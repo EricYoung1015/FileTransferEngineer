@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FileManager.Maui.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    Shell.NavBarIsVisible="False"
+    Title="设置">
+    <ScrollView>
+        <Grid Padding="16,12,16,40" MaximumWidthRequest="720" HorizontalOptions="Fill">
+            <VerticalStackLayout Spacing="0">
+                <ImageButton WidthRequest="44" HeightRequest="44" HorizontalOptions="Start"
+                    Source="icon_chevron_left.svg" Style="{StaticResource IconButton}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SecondarySurfaceLight}, Dark={StaticResource SecondarySurfaceDark}}"
+                    CornerRadius="22" SemanticProperties.Description="返回文件列表" Command="{Binding GoBackCommand}" />
+                <Label Margin="0,14,0,0" Text="设置" FontSize="34" FontAttributes="Bold" />
+                <Label Margin="1,2,0,0" Text="外观与手机文件共享" Style="{StaticResource SecondaryText}" />
+
+                <Label Margin="4,28,0,7" Text="外观" Style="{StaticResource FootnoteText}" />
+                <Border BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource SeparatorLight}, Dark={StaticResource SeparatorDark}}"
+                        StrokeThickness="0.5" StrokeShape="RoundRectangle 16">
+                    <VerticalStackLayout Spacing="0">
+                        <Grid HeightRequest="54" ColumnDefinitions="*,32">
+                            <Label Margin="16,0" Text="跟随系统" VerticalTextAlignment="Center" FontSize="16" />
+                            <Label Grid.Column="1" Text="{Binding SystemCheck}" VerticalTextAlignment="Center" HorizontalTextAlignment="Center" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                            <Button Grid.ColumnSpan="2" Style="{StaticResource ActionRowHitTarget}" Command="{Binding SelectSystemThemeCommand}" SemanticProperties.Description="外观跟随系统" />
+                        </Grid>
+                        <BoxView Margin="16,0" Style="{StaticResource Hairline}" />
+                        <Grid HeightRequest="54" ColumnDefinitions="*,32">
+                            <Label Margin="16,0" Text="浅色" VerticalTextAlignment="Center" FontSize="16" />
+                            <Label Grid.Column="1" Text="{Binding LightCheck}" VerticalTextAlignment="Center" HorizontalTextAlignment="Center" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                            <Button Grid.ColumnSpan="2" Style="{StaticResource ActionRowHitTarget}" Command="{Binding SelectLightThemeCommand}" SemanticProperties.Description="使用浅色外观" />
+                        </Grid>
+                        <BoxView Margin="16,0" Style="{StaticResource Hairline}" />
+                        <Grid HeightRequest="54" ColumnDefinitions="*,32">
+                            <Label Margin="16,0" Text="深色" VerticalTextAlignment="Center" FontSize="16" />
+                            <Label Grid.Column="1" Text="{Binding DarkCheck}" VerticalTextAlignment="Center" HorizontalTextAlignment="Center" FontSize="18" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                            <Button Grid.ColumnSpan="2" Style="{StaticResource ActionRowHitTarget}" Command="{Binding SelectDarkThemeCommand}" SemanticProperties.Description="使用深色外观" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Margin="4,28,0,7" Text="WebDAV 文件服务" Style="{StaticResource FootnoteText}" />
+                <Border Padding="16" BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource SeparatorLight}, Dark={StaticResource SeparatorDark}}"
+                        StrokeThickness="0.5" StrokeShape="RoundRectangle 16">
+                    <VerticalStackLayout Spacing="9">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9">
+                            <Ellipse WidthRequest="10" HeightRequest="10" VerticalOptions="Center" Fill="{AppThemeBinding Light={StaticResource WarningLight}, Dark={StaticResource WarningDark}}" IsVisible="{Binding IsRunning}" />
+                            <Label Grid.Column="1" Text="WebDAV 服务正在运行" IsVisible="{Binding IsRunning}" FontAttributes="Bold" />
+                            <Label Text="WebDAV 服务已停止" IsVisible="{Binding IsNotRunning}" FontAttributes="Bold" />
+                        </Grid>
+                        <Label Text="{Binding Message}" IsVisible="{Binding IsMessageVisible}" TextColor="{AppThemeBinding Light={StaticResource WarningLight}, Dark={StaticResource WarningDark}}" Style="{StaticResource FootnoteText}" />
+                        <Button Text="{Binding ToggleServerText}" IsEnabled="{Binding IsNotBusy}" Style="{StaticResource FilledButton}" Command="{Binding ToggleServerCommand}" />
+                        <VerticalStackLayout IsVisible="{Binding IsRunning}" Spacing="8" Margin="0,8,0,0">
+                            <Label Text="连接地址" Style="{StaticResource FootnoteText}" />
+                            <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding Addresses}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate>
+                                        <Label Text="{Binding .}" FontFamily="monospace" FontSize="16" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            <Label IsVisible="{Binding IsFallbackPortVisible}" Text="默认端口 8080 不可用，已自动切换空闲端口。" Style="{StaticResource FootnoteText}" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
+                                <VerticalStackLayout Spacing="3">
+                                    <Label Text="用户名" Style="{StaticResource FootnoteText}" />
+                                    <Label Text="{Binding UserName}" FontFamily="monospace" FontSize="17" FontAttributes="Bold" />
+                                </VerticalStackLayout>
+                                <VerticalStackLayout Grid.Column="1" Spacing="3">
+                                    <Label Text="动态密码" Style="{StaticResource FootnoteText}" />
+                                    <Label Text="{Binding DynamicPassword}" FontFamily="monospace" FontSize="24" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                                </VerticalStackLayout>
+                            </Grid>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </Grid>
+    </ScrollView>
+</ContentPage>

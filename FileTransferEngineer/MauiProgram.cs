@@ -1,6 +1,9 @@
 ﻿using Microsoft.Extensions.Logging;
 
+using CommunityToolkit.Maui;
 using FileManager.Service;
+using FileManager.Maui.Services;
+using FileManager.Maui.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FileTransferEngineer
@@ -12,14 +15,24 @@ namespace FileTransferEngineer
             var builder = MauiApp.CreateBuilder();
             builder
                 .UseMauiApp<App>()
-                .ConfigureFonts(fonts =>
-                {
-                    fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-                    fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
-                });
+                .UseMauiCommunityToolkit();
 
             builder.Services.AddSingleton(_ => new LocalFileService(
                 Path.Combine(FileSystem.AppDataDirectory, "FileManager")));
+            builder.Services.AddSingleton<PhoneWebDavService>();
+            builder.Services.AddTransient<SettingsViewModel>();
+            builder.Services.AddTransient<FileManager.Maui.Views.SettingsPage>();
+
+#if ANDROID
+            Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping(
+                "BorderlessEntry",
+                (handler, _) =>
+                {
+                    handler.PlatformView.BackgroundTintList =
+                        Android.Content.Res.ColorStateList.ValueOf(
+                            Android.Graphics.Color.Transparent);
+                });
+#endif
 
 #if DEBUG
     		builder.Logging.AddDebug();
