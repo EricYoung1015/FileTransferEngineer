@@ -24,6 +24,7 @@ namespace FileTransferEngineer
                 Path.Combine(FileSystem.AppDataDirectory, "FileManagerImport")));
             builder.Services.AddSingleton<IncomingImportTracker>();
             builder.Services.AddSingleton<FileChangeNotifier>();
+            builder.Services.AddSingleton<IExternalFileOpener, ExternalFileOpener>();
             builder.Services.AddSingleton<PhoneWebDavService>();
             builder.Services.AddTransient<SettingsViewModel>();
             builder.Services.AddTransient<FileManager.Maui.Views.SettingsPage>();

@@ -105,6 +105,38 @@ public sealed class LocalFileServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetFilePathAsync_ReturnsValidatedFileInsideRoot()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "documents")).FullName;
+        var path = Path.Combine(folder, "report.pdf");
+        await File.WriteAllTextAsync(path, "content");
+
+        var resolvedPath = await _service.GetFilePathAsync("documents/report.pdf");
+
+        Assert.Equal(Path.GetFullPath(path), resolvedPath);
+    }
+
+    [Fact]
+    public async Task GetFilePathAsync_RejectsFoldersMissingFilesAndTraversal()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "folder"));
+
+        var folder = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.GetFilePathAsync("folder"));
+        var missing = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.GetFilePathAsync("missing.pdf"));
+        var traversal = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.GetFilePathAsync("../outside.pdf"));
+        var absolute = await Assert.ThrowsAsync<FileOperationException>(
+            () => _service.GetFilePathAsync(Path.Combine(_root, "report.pdf")));
+
+        Assert.Equal(FileOperationErrorKind.InvalidOperation, folder.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.NotFound, missing.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidPath, traversal.ErrorKind);
+        Assert.Equal(FileOperationErrorKind.InvalidPath, absolute.ErrorKind);
+    }
+
+    [Fact]
     public async Task MoveAsync_MovesFileWithoutChangingItsContents()
     {
         var sourceDirectory = Directory.CreateDirectory(Path.Combine(_root, "inbox")).FullName;

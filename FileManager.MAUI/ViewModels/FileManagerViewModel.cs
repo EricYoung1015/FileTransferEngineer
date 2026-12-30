@@ -12,6 +12,7 @@ public partial class FileManagerViewModel : ObservableObject
     private readonly LocalFileService _service;
     private readonly IncomingImportTracker _incomingImports;
     private readonly FileChangeNotifier _fileChanges;
+    private readonly IExternalFileOpener _externalFileOpener;
     private CancellationTokenSource _lifetimeCancellation = new();
     private CancellationTokenSource? _toastCancellation;
     private CancellationTokenSource? _externalRefreshCancellation;
@@ -60,14 +61,17 @@ public partial class FileManagerViewModel : ObservableObject
     public FileManagerViewModel(
         LocalFileService service,
         IncomingImportTracker incomingImports,
-        FileChangeNotifier fileChanges)
+        FileChangeNotifier fileChanges,
+        IExternalFileOpener externalFileOpener)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(incomingImports);
         ArgumentNullException.ThrowIfNull(fileChanges);
+        ArgumentNullException.ThrowIfNull(externalFileOpener);
         _service = service;
         _incomingImports = incomingImports;
         _fileChanges = fileChanges;
+        _externalFileOpener = externalFileOpener;
         _incomingImports.Changed += OnIncomingImportsChanged;
         _fileChanges.Changed += OnFilesChanged;
     }
@@ -154,6 +158,9 @@ public partial class FileManagerViewModel : ObservableObject
 
     public bool IsActionSheetVisible =>
         IsItemActionsVisible || IsBackgroundActionsVisible;
+
+    public bool IsFileActionVisible =>
+        IsItemActionsVisible && _activeItem?.IsFile == true;
 
     public string ActionTitle
     {
@@ -635,6 +642,69 @@ public partial class FileManagerViewModel : ObservableObject
     {
         CloseActionSheets();
         _activeItem = null;
+    }
+
+    [RelayCommand]
+    private Task OpenWithOtherAppAsync()
+    {
+        return LaunchActiveFileExternallyAsync(share: false);
+    }
+
+    [RelayCommand]
+    private Task ShareActiveFileAsync()
+    {
+        return LaunchActiveFileExternallyAsync(share: true);
+    }
+
+    private async Task LaunchActiveFileExternallyAsync(bool share)
+    {
+        var item = _activeItem;
+        CloseActionSheets();
+        _activeItem = null;
+
+        if (item is null || !item.IsFile || IsBusy)
+        {
+            return;
+        }
+
+        HideError();
+        try
+        {
+            var filePath = await _service.GetFilePathAsync(
+                item.Entry.RelativePath,
+                _lifetimeCancellation.Token);
+            if (share)
+            {
+                await _externalFileOpener.ShareAsync(
+                    filePath,
+                    item.Name,
+                    _lifetimeCancellation.Token);
+            }
+            else
+            {
+                await _externalFileOpener.OpenAsync(
+                    filePath,
+                    item.Name,
+                    _lifetimeCancellation.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (FileOperationException exception)
+        {
+            ShowError(GetFriendlyMessage(exception));
+        }
+        catch (ExternalFileOpenException exception)
+        {
+            ShowError(exception.Message);
+        }
+        catch
+        {
+            ShowError(share
+                ? "无法发送文件，请稍后重试。"
+                : "无法用其他应用打开，请稍后重试。");
+        }
     }
 
     [RelayCommand]
@@ -1243,6 +1313,7 @@ public partial class FileManagerViewModel : ObservableObject
     private void NotifyInteractionStateChanged()
     {
         OnPropertyChanged(nameof(IsActionSheetVisible));
+        OnPropertyChanged(nameof(IsFileActionVisible));
         OnPropertyChanged(nameof(CanInteract));
         OnPropertyChanged(nameof(CanPaste));
         RefreshThemeLabels();

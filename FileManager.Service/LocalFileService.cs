@@ -52,6 +52,15 @@ public sealed class LocalFileService
         return RunAsync(() => GetPreview(relativeFilePath, cancellationToken), cancellationToken);
     }
 
+    public Task<string> GetFilePathAsync(
+        string relativeFilePath,
+        CancellationToken cancellationToken = default)
+    {
+        return RunAsync(
+            () => ResolveExistingFile(relativeFilePath),
+            cancellationToken);
+    }
+
     public Task MoveAsync(
         string relativeSourcePath,
         string relativeDestinationDirectory,

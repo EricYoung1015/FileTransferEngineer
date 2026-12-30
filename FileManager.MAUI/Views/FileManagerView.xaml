@@ -467,6 +467,38 @@
                         IsVisible="{Binding IsItemActionsVisible}"
                         Spacing="0">
                         <BoxView Style="{StaticResource Hairline}" />
+                        <Grid
+                            IsVisible="{Binding IsFileActionVisible}"
+                            HeightRequest="52">
+                            <Label
+                                Text="用其他应用打开"
+                                VerticalTextAlignment="Center"
+                                FontSize="17"
+                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                            <Button
+                                Style="{StaticResource ActionRowHitTarget}"
+                                SemanticProperties.Description="选择其他应用打开该文件"
+                                Command="{Binding OpenWithOtherAppCommand}" />
+                        </Grid>
+                        <BoxView
+                            IsVisible="{Binding IsFileActionVisible}"
+                            Style="{StaticResource Hairline}" />
+                        <Grid
+                            IsVisible="{Binding IsFileActionVisible}"
+                            HeightRequest="52">
+                            <Label
+                                Text="发送到其他应用"
+                                VerticalTextAlignment="Center"
+                                FontSize="17"
+                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                            <Button
+                                Style="{StaticResource ActionRowHitTarget}"
+                                SemanticProperties.Description="通过微信等应用发送该文件"
+                                Command="{Binding ShareActiveFileCommand}" />
+                        </Grid>
+                        <BoxView
+                            IsVisible="{Binding IsFileActionVisible}"
+                            Style="{StaticResource Hairline}" />
                         <Grid HeightRequest="52">
                             <Label
                                 Text="移动到..."

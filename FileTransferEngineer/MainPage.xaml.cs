@@ -7,13 +7,15 @@
         public MainPage(
             FileManager.Service.LocalFileService fileService,
             FileManager.Maui.Services.IncomingImportTracker incomingImports,
-            FileManager.Maui.Services.FileChangeNotifier fileChanges)
+            FileManager.Maui.Services.FileChangeNotifier fileChanges,
+            FileManager.Maui.Services.IExternalFileOpener externalFileOpener)
         {
             InitializeComponent();
             _fileManager = new FileManager.Maui.Views.FileManagerView(
                 fileService,
                 incomingImports,
-                fileChanges);
+                fileChanges,
+                externalFileOpener);
             PageRoot.Children.Add(_fileManager);
         }
 

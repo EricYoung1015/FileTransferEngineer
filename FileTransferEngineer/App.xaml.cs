@@ -11,18 +11,21 @@ namespace FileTransferEngineer
         private readonly PhoneWebDavService _webDav;
         private readonly IncomingImportTracker _incomingImports;
         private readonly FileChangeNotifier _fileChanges;
+        private readonly IExternalFileOpener _externalFileOpener;
 
         public App(
             LocalFileService fileService,
             PhoneWebDavService webDav,
             IncomingImportTracker incomingImports,
-            FileChangeNotifier fileChanges)
+            FileChangeNotifier fileChanges,
+            IExternalFileOpener externalFileOpener)
         {
             InitializeComponent();
             _fileService = fileService;
             _webDav = webDav;
             _incomingImports = incomingImports;
             _fileChanges = fileChanges;
+            _externalFileOpener = externalFileOpener;
             AppThemeService.Initialize();
             _ = _webDav.RestoreAsync();
         }
@@ -32,7 +35,8 @@ namespace FileTransferEngineer
             return new Window(new AppShell(
                 _fileService,
                 _incomingImports,
-                _fileChanges));
+                _fileChanges,
+                _externalFileOpener));
         }
     }
 }
