@@ -3,7 +3,7 @@ using System.Text;
 
 namespace FileManager.Service;
 
-public sealed class LocalFileService
+public sealed partial class LocalFileService
 {
     public const int MaxTextPreviewBytes = 1024 * 1024;
     public const int MaxImagePreviewBytes = 10 * 1024 * 1024;
@@ -771,6 +771,13 @@ public sealed class LocalFileService
                 {
                     throw NotFound(exception);
                 }
+                catch (IOException exception) when (IsDiskFull(exception))
+                {
+                    throw new FileOperationException(
+                        FileOperationErrorKind.InsufficientSpace,
+                        "可用存储空间不足，无法完成操作。",
+                        exception);
+                }
                 catch (UnauthorizedAccessException exception)
                 {
                     throw new FileOperationException(
@@ -803,6 +810,12 @@ public sealed class LocalFileService
             FileOperationErrorKind.NotFound,
             "文件或文件夹不存在。",
             exception);
+    }
+
+    private static bool IsDiskFull(IOException exception)
+    {
+        var code = exception.HResult & 0xFFFF;
+        return code is 28 or 39 or 112 or 122;
     }
 
     private sealed record ResolvedEntry(

@@ -170,6 +170,9 @@
                         <Grid
                             HeightRequest="{Binding ListFooterHeight}"
                             BackgroundColor="{AppThemeBinding Light={StaticResource CanvasLight}, Dark={StaticResource CanvasDark}}">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding CancelSelectionCommand}" />
+                            </Grid.GestureRecognizers>
                             <Grid.Behaviors>
                                 <toolkit:TouchBehavior
                                     LongPressCommand="{Binding Source={x:Reference PageRoot}, Path=BindingContext.ShowBackgroundActionsCommand}"
@@ -204,6 +207,16 @@
                                     </DataTrigger>
                                 </Border.Triggers>
                                 <Grid RowDefinitions="80,Auto,Auto,28">
+                                    <CheckBox
+                                        Grid.RowSpan="4"
+                                        ZIndex="4"
+                                        Margin="1,1,0,0"
+                                        HorizontalOptions="Start"
+                                        VerticalOptions="Start"
+                                        IsVisible="{Binding IsSelecting}"
+                                        IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                        CheckedChanged="OnSelectionCheckedChanged"
+                                        SemanticProperties.Description="选择该项目" />
                                     <Border
                                         WidthRequest="82"
                                         HeightRequest="82"
@@ -404,6 +417,30 @@
                 <VerticalStackLayout Spacing="0">
                     <Grid HeightRequest="52">
                         <Label
+                            Text="选择"
+                            Margin="16,0"
+                            VerticalTextAlignment="Center"
+                            FontSize="16" />
+                        <Button
+                            Style="{StaticResource ActionRowHitTarget}"
+                            SemanticProperties.Description="进入多选模式"
+                            Command="{Binding BeginHeaderSelectionCommand}" />
+                    </Grid>
+                    <BoxView Style="{StaticResource Hairline}" />
+                    <Grid HeightRequest="52">
+                        <Label
+                            Text="全选"
+                            Margin="16,0"
+                            VerticalTextAlignment="Center"
+                            FontSize="16" />
+                        <Button
+                            Style="{StaticResource ActionRowHitTarget}"
+                            SemanticProperties.Description="选择当前文件夹中的全部项目"
+                            Command="{Binding SelectAllFromHeaderCommand}" />
+                    </Grid>
+                    <BoxView Style="{StaticResource Hairline}" />
+                    <Grid HeightRequest="52">
+                        <Label
                             Text="设置"
                             Margin="16,0"
                             VerticalTextAlignment="Center"
@@ -432,6 +469,47 @@
         <Grid
             IsVisible="{Binding IsActionSheetVisible}"
             ZIndex="20">
+            <Grid.Resources>
+                <Style x:Key="WeChatActionLabel" TargetType="Label">
+                    <Setter Property="Margin" Value="16,0" />
+                    <Setter Property="HorizontalTextAlignment" Value="Center" />
+                    <Setter Property="VerticalTextAlignment" Value="Center" />
+                    <Setter Property="FontSize" Value="17" />
+                    <Setter Property="LineBreakMode" Value="TailTruncation" />
+                    <Setter
+                        Property="TextColor"
+                        Value="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                </Style>
+                <Style
+                    x:Key="WeChatActionText"
+                    TargetType="Label"
+                    BasedOn="{StaticResource WeChatActionLabel}">
+                    <Setter Property="Margin" Value="0" />
+                    <Setter Property="HorizontalTextAlignment" Value="Start" />
+                </Style>
+                <Style
+                    x:Key="WeChatDangerText"
+                    TargetType="Label"
+                    BasedOn="{StaticResource WeChatActionText}">
+                    <Setter
+                        Property="TextColor"
+                        Value="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                </Style>
+                <Style x:Key="WeChatActionContent" TargetType="HorizontalStackLayout">
+                    <Setter Property="HorizontalOptions" Value="Center" />
+                    <Setter Property="VerticalOptions" Value="Center" />
+                    <Setter Property="Spacing" Value="9" />
+                </Style>
+                <Style
+                    x:Key="WeChatActionSeparator"
+                    TargetType="BoxView"
+                    BasedOn="{StaticResource Hairline}">
+                    <Setter Property="Margin" Value="16,0" />
+                    <Setter
+                        Property="BackgroundColor"
+                        Value="{AppThemeBinding Light=#D9D9DE, Dark=#3A3A3C}" />
+                </Style>
+            </Grid.Resources>
             <BoxView
                 BackgroundColor="{AppThemeBinding Light={StaticResource ScrimLight}, Dark={StaticResource ScrimDark}}">
                 <BoxView.GestureRecognizers>
@@ -440,172 +518,307 @@
             </BoxView>
 
             <Border
-                Margin="0"
-                MaximumWidthRequest="560"
+                Margin="10,0,10,10"
+                MaximumWidthRequest="540"
                 VerticalOptions="End"
-                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                Padding="0"
+                BackgroundColor="{AppThemeBinding Light=#EDEDED, Dark=#19191B}"
                 StrokeThickness="0"
-                StrokeShape="RoundRectangle 20,20,0,0">
+                StrokeShape="RoundRectangle 16">
                 <Grid
-                    Padding="16,12,16,14"
-                    RowDefinitions="Auto,Auto,Auto,Auto">
-                    <Label
-                        Text="{Binding ActionTitle}"
-                        HorizontalTextAlignment="Center"
-                        FontSize="17"
-                        FontAttributes="Bold"
-                        LineBreakMode="MiddleTruncation" />
-                    <Label
+                    Padding="10,10,10,12"
+                    RowDefinitions="Auto,Auto,Auto"
+                    RowSpacing="8">
+                    <Border
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#2C2C2E}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12">
+                        <VerticalStackLayout
+                            Padding="16,10"
+                            Spacing="3">
+                            <Label
+                                Text="{Binding ActionTitle}"
+                                HorizontalTextAlignment="Center"
+                                FontSize="14"
+                                FontAttributes="Bold"
+                                LineBreakMode="MiddleTruncation"
+                                TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}" />
+                            <Label
+                                Text="{Binding ActionSubtitle}"
+                                HorizontalTextAlignment="Center"
+                                FontSize="12"
+                                TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <Border
                         Grid.Row="1"
-                        Margin="0,3,0,10"
-                        Text="{Binding ActionSubtitle}"
-                        HorizontalTextAlignment="Center"
-                        Style="{StaticResource SecondaryText}" />
-
-                    <VerticalStackLayout
-                        Grid.Row="2"
                         IsVisible="{Binding IsItemActionsVisible}"
-                        Spacing="0">
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid
-                            IsVisible="{Binding IsFileActionVisible}"
-                            HeightRequest="52">
-                            <Label
-                                Text="用其他应用打开"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="选择其他应用打开该文件"
-                                Command="{Binding OpenWithOtherAppCommand}" />
-                        </Grid>
-                        <BoxView
-                            IsVisible="{Binding IsFileActionVisible}"
-                            Style="{StaticResource Hairline}" />
-                        <Grid
-                            IsVisible="{Binding IsFileActionVisible}"
-                            HeightRequest="52">
-                            <Label
-                                Text="发送到其他应用"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="通过微信等应用发送该文件"
-                                Command="{Binding ShareActiveFileCommand}" />
-                        </Grid>
-                        <BoxView
-                            IsVisible="{Binding IsFileActionVisible}"
-                            Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="移动到..."
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="移动到其他文件夹"
-                                Command="{Binding BeginMoveActiveItemCommand}" />
-                        </Grid>
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="复制"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="复制该项目"
-                                Command="{Binding CopyActiveItemCommand}" />
-                        </Grid>
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="删除"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="删除该项目"
-                                Command="{Binding RequestDeleteActiveItemCommand}" />
-                        </Grid>
-                    </VerticalStackLayout>
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#2C2C2E}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12">
+                        <ScrollView
+                            MaximumHeightRequest="390"
+                            VerticalScrollBarVisibility="Never">
+                            <VerticalStackLayout Spacing="0">
+                                <Grid
+                                    IsVisible="{Binding IsFileActionVisible}"
+                                    HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_open_external.svg" />
+                                        <Label
+                                            Text="打开方式"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="选择其他应用打开该文件"
+                                        Command="{Binding OpenWithOtherAppCommand}" />
+                                </Grid>
+                                <BoxView
+                                    IsVisible="{Binding IsFileActionVisible}"
+                                    Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid
+                                    IsVisible="{Binding IsFileActionVisible}"
+                                    HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_share.svg" />
+                                        <Label
+                                            Text="发送"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="通过微信等应用发送该文件"
+                                        Command="{Binding ShareActiveFileCommand}" />
+                                </Grid>
+                                <BoxView
+                                    IsVisible="{Binding IsFileActionVisible}"
+                                    Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_move.svg" />
+                                        <Label
+                                            Text="移动到"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="移动到其他文件夹"
+                                        Command="{Binding BeginMoveActiveItemCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_copy.svg" />
+                                        <Label
+                                            Text="复制"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="复制该项目"
+                                        Command="{Binding CopyActiveItemCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_check_square.svg" />
+                                        <Label
+                                            Text="选择"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="选择多项文件进行压缩"
+                                        Command="{Binding BeginSelectionCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_edit.svg" />
+                                        <Label
+                                            Text="重命名"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="重命名该项目"
+                                        Command="{Binding RequestRenameActiveItemCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_archive.svg" />
+                                        <Label
+                                            Text="压缩"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="将该项目压缩为 ZIP"
+                                        Command="{Binding CompressActiveItemCommand}" />
+                                </Grid>
+                                <BoxView
+                                    IsVisible="{Binding IsArchiveActionVisible}"
+                                    Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid
+                                    IsVisible="{Binding IsArchiveActionVisible}"
+                                    HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_unarchive.svg" />
+                                        <Label
+                                            Text="解压"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="将压缩包解压到当前文件夹"
+                                        Command="{Binding ExtractActiveItemCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_info.svg" />
+                                        <Label
+                                            Text="信息"
+                                            Style="{StaticResource WeChatActionText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="查看文件或文件夹信息"
+                                        Command="{Binding ShowInfoActiveItemCommand}" />
+                                </Grid>
+                                <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                                <Grid HeightRequest="54">
+                                    <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                        <Image
+                                            WidthRequest="22"
+                                            HeightRequest="22"
+                                            Source="icon_trash.svg" />
+                                        <Label
+                                            Text="删除"
+                                            Style="{StaticResource WeChatDangerText}" />
+                                    </HorizontalStackLayout>
+                                    <Button
+                                        Style="{StaticResource ActionRowHitTarget}"
+                                        SemanticProperties.Description="删除该项目"
+                                        Command="{Binding RequestDeleteActiveItemCommand}" />
+                                </Grid>
+                            </VerticalStackLayout>
+                        </ScrollView>
+                    </Border>
 
-                    <VerticalStackLayout
-                        Grid.Row="2"
+                    <Border
+                        Grid.Row="1"
                         IsVisible="{Binding IsBackgroundActionsVisible}"
-                        Spacing="0">
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="新建文件夹"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="新建文件夹"
-                                Command="{Binding RequestCreateFolderCommand}" />
-                        </Grid>
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="粘贴"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}">
-                                <Label.Triggers>
-                                    <DataTrigger
-                                        TargetType="Label"
-                                        Binding="{Binding CanPaste}"
-                                        Value="False">
-                                        <Setter Property="Opacity" Value="0.35" />
-                                    </DataTrigger>
-                                </Label.Triggers>
-                            </Label>
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="粘贴已复制的项目"
-                                IsEnabled="{Binding CanPaste}"
-                                Command="{Binding PasteCommand}" />
-                        </Grid>
-                        <BoxView Style="{StaticResource Hairline}" />
-                        <Grid HeightRequest="52">
-                            <Label
-                                Text="刷新"
-                                VerticalTextAlignment="Center"
-                                FontSize="17"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
-                            <Button
-                                Style="{StaticResource ActionRowHitTarget}"
-                                SemanticProperties.Description="刷新当前文件夹"
-                                Command="{Binding RefreshFromBackgroundCommand}" />
-                        </Grid>
-                    </VerticalStackLayout>
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#2C2C2E}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12">
+                        <VerticalStackLayout Spacing="0">
+                            <Grid HeightRequest="54">
+                                <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                    <Image
+                                        WidthRequest="22"
+                                        HeightRequest="22"
+                                        Source="icon_folder_plus.svg" />
+                                    <Label
+                                        Text="新建文件夹"
+                                        Style="{StaticResource WeChatActionText}" />
+                                </HorizontalStackLayout>
+                                <Button
+                                    Style="{StaticResource ActionRowHitTarget}"
+                                    SemanticProperties.Description="新建文件夹"
+                                    Command="{Binding RequestCreateFolderCommand}" />
+                            </Grid>
+                            <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                            <Grid HeightRequest="54">
+                                <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                    <HorizontalStackLayout.Triggers>
+                                        <DataTrigger
+                                            TargetType="HorizontalStackLayout"
+                                            Binding="{Binding CanPaste}"
+                                            Value="False">
+                                            <Setter Property="Opacity" Value="0.35" />
+                                        </DataTrigger>
+                                    </HorizontalStackLayout.Triggers>
+                                    <Image
+                                        WidthRequest="22"
+                                        HeightRequest="22"
+                                        Source="icon_clipboard.svg" />
+                                    <Label
+                                        Text="粘贴"
+                                        Style="{StaticResource WeChatActionText}" />
+                                </HorizontalStackLayout>
+                                <Button
+                                    Style="{StaticResource ActionRowHitTarget}"
+                                    SemanticProperties.Description="粘贴已复制的项目"
+                                    IsEnabled="{Binding CanPaste}"
+                                    Command="{Binding PasteCommand}" />
+                            </Grid>
+                            <BoxView Style="{StaticResource WeChatActionSeparator}" />
+                            <Grid HeightRequest="54">
+                                <HorizontalStackLayout Style="{StaticResource WeChatActionContent}">
+                                    <Image
+                                        WidthRequest="22"
+                                        HeightRequest="22"
+                                        Source="icon_refresh.svg" />
+                                    <Label
+                                        Text="刷新"
+                                        Style="{StaticResource WeChatActionText}" />
+                                </HorizontalStackLayout>
+                                <Button
+                                    Style="{StaticResource ActionRowHitTarget}"
+                                    SemanticProperties.Description="刷新当前文件夹"
+                                    Command="{Binding RefreshFromBackgroundCommand}" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
 
-                    <VerticalStackLayout Grid.Row="3">
-                        <BoxView
-                            HeightRequest="8"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource SecondarySurfaceLight}, Dark={StaticResource SecondarySurfaceDark}}" />
-                        <Grid HeightRequest="52">
+                    <Border
+                        Grid.Row="2"
+                        BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#2C2C2E}"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 12">
+                        <Grid HeightRequest="54">
                             <Label
                                 Text="取消"
-                                HorizontalTextAlignment="Center"
-                                VerticalTextAlignment="Center"
                                 FontSize="17"
                                 FontAttributes="Bold"
-                                TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                                Style="{StaticResource WeChatActionLabel}" />
                             <Button
                                 Style="{StaticResource ActionRowHitTarget}"
                                 SemanticProperties.Description="取消"
                                 Command="{Binding CancelActionsCommand}" />
                         </Grid>
-                    </VerticalStackLayout>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
@@ -662,6 +875,232 @@
                             Style="{StaticResource FilledButton}"
                             Command="{Binding ConfirmNewFolderCommand}" />
                     </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid
+            IsVisible="{Binding IsSelectionMode}"
+            ZIndex="14"
+            Margin="12,0,12,16"
+            Padding="4,5"
+            VerticalOptions="End"
+            ColumnDefinitions="*,*,*,*,*,34"
+            ColumnSpacing="1">
+            <Border
+                Grid.ColumnSpan="6"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}"
+                Stroke="{AppThemeBinding Light={StaticResource SeparatorLight}, Dark={StaticResource SeparatorDark}}"
+                StrokeThickness="0.5"
+                StrokeShape="RoundRectangle 16" />
+            <Grid>
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="1">
+                    <Image
+                        WidthRequest="18"
+                        HeightRequest="18"
+                        Source="icon_check_square.svg" />
+                    <Label
+                        Text="全选"
+                        FontSize="10"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                </VerticalStackLayout>
+                <Button
+                    Style="{StaticResource ActionRowHitTarget}"
+                    SemanticProperties.Description="选择全部项目"
+                    Command="{Binding SelectAllVisibleCommand}" />
+            </Grid>
+            <Grid Grid.Column="1">
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="1"
+                    IsEnabled="{Binding CanActOnSelection}">
+                    <Image
+                        WidthRequest="18"
+                        HeightRequest="18"
+                        Source="icon_move.svg" />
+                    <Label
+                        Text="移动"
+                        FontSize="10"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                </VerticalStackLayout>
+                <Button
+                    Style="{StaticResource ActionRowHitTarget}"
+                    IsEnabled="{Binding CanActOnSelection}"
+                    SemanticProperties.Description="移动所选项目"
+                    Command="{Binding MoveSelectionCommand}" />
+            </Grid>
+            <Grid Grid.Column="2">
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="1"
+                    IsEnabled="{Binding CanActOnSelection}">
+                    <Image
+                        WidthRequest="18"
+                        HeightRequest="18"
+                        Source="icon_copy.svg" />
+                    <Label
+                        Text="复制"
+                        FontSize="10"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                </VerticalStackLayout>
+                <Button
+                    Style="{StaticResource ActionRowHitTarget}"
+                    IsEnabled="{Binding CanActOnSelection}"
+                    SemanticProperties.Description="复制所选项目"
+                    Command="{Binding CopySelectionCommand}" />
+            </Grid>
+            <Grid Grid.Column="3">
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="1"
+                    IsEnabled="{Binding CanActOnSelection}">
+                    <Image
+                        WidthRequest="18"
+                        HeightRequest="18"
+                        Source="icon_trash.svg" />
+                    <Label
+                        Text="删除"
+                        FontSize="10"
+                        TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                </VerticalStackLayout>
+                <Button
+                    Style="{StaticResource ActionRowHitTarget}"
+                    IsEnabled="{Binding CanActOnSelection}"
+                    SemanticProperties.Description="删除所选项目"
+                    Command="{Binding RequestDeleteSelectionCommand}" />
+            </Grid>
+            <Grid Grid.Column="4">
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="1"
+                    IsEnabled="{Binding CanActOnSelection}">
+                    <Image
+                        WidthRequest="18"
+                        HeightRequest="18"
+                        Source="icon_archive.svg" />
+                    <Label
+                        Text="压缩"
+                        FontSize="10"
+                        FontAttributes="Bold"
+                        TextColor="{AppThemeBinding Light={StaticResource AccentLight}, Dark={StaticResource AccentDark}}" />
+                </VerticalStackLayout>
+                <Button
+                    Style="{StaticResource ActionRowHitTarget}"
+                    IsEnabled="{Binding CanActOnSelection}"
+                    SemanticProperties.Description="压缩所选项目"
+                    Command="{Binding CompressSelectionCommand}" />
+            </Grid>
+            <ImageButton
+                Grid.Column="5"
+                Source="icon_close.svg"
+                WidthRequest="34"
+                HeightRequest="52"
+                Padding="9,13"
+                HorizontalOptions="Center"
+                BackgroundColor="Transparent"
+                SemanticProperties.Description="退出多选"
+                Command="{Binding CancelSelectionCommand}" />
+        </Grid>
+
+        <Grid
+            IsVisible="{Binding IsRenameOverlayVisible}"
+            ZIndex="32"
+            Padding="28"
+            BackgroundColor="{AppThemeBinding Light={StaticResource ScrimLight}, Dark={StaticResource ScrimDark}}">
+            <Border
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="380"
+                VerticalOptions="Center"
+                Style="{StaticResource AlertCard}">
+                <Grid
+                    Padding="20"
+                    RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                    <Label
+                        Text="重命名"
+                        HorizontalTextAlignment="Center"
+                        FontSize="18"
+                        FontAttributes="Bold" />
+                    <Entry
+                        Grid.Row="1"
+                        Margin="0,16,0,0"
+                        Text="{Binding RenameName}"
+                        MaxLength="255"
+                        ReturnType="Done"
+                        ReturnCommand="{Binding ConfirmRenameCommand}" />
+                    <Label
+                        Grid.Row="2"
+                        Margin="2,7,2,0"
+                        Text="{Binding RenameExtensionNotice}"
+                        FontSize="12"
+                        TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                    <Label
+                        Grid.Row="3"
+                        Margin="2,7,2,0"
+                        IsVisible="{Binding IsRenameErrorVisible}"
+                        Text="{Binding RenameErrorMessage}"
+                        FontSize="12"
+                        TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                    <Grid
+                        Grid.Row="4"
+                        Margin="0,18,0,0"
+                        ColumnDefinitions="*,*"
+                        ColumnSpacing="10">
+                        <Button
+                            Text="取消"
+                            Style="{StaticResource TintedButton}"
+                            Command="{Binding CancelRenameCommand}" />
+                        <Button
+                            Grid.Column="1"
+                            Text="确定"
+                            Style="{StaticResource FilledButton}"
+                            Command="{Binding ConfirmRenameCommand}" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid
+            IsVisible="{Binding IsInfoOverlayVisible}"
+            ZIndex="32"
+            Padding="28"
+            BackgroundColor="{AppThemeBinding Light={StaticResource ScrimLight}, Dark={StaticResource ScrimDark}}">
+            <Border
+                HorizontalOptions="Fill"
+                MaximumWidthRequest="440"
+                VerticalOptions="Center"
+                Style="{StaticResource AlertCard}">
+                <Grid
+                    Padding="20"
+                    RowDefinitions="Auto,Auto,Auto,Auto"
+                    RowSpacing="10">
+                    <Label
+                        Text="{Binding InfoTitle}"
+                        HorizontalTextAlignment="Center"
+                        FontSize="18"
+                        FontAttributes="Bold"
+                        LineBreakMode="MiddleTruncation" />
+                    <Label
+                        Grid.Row="1"
+                        Text="{Binding InfoText}"
+                        FontSize="14"
+                        LineBreakMode="WordWrap" />
+                    <Label
+                        Grid.Row="2"
+                        Text="{Binding InfoPartialMessage}"
+                        FontSize="12"
+                        TextColor="{AppThemeBinding Light={StaticResource DangerLight}, Dark={StaticResource DangerDark}}" />
+                    <Button
+                        Grid.Row="3"
+                        Text="关闭"
+                        Style="{StaticResource FilledButton}"
+                        Command="{Binding CloseInfoCommand}" />
                 </Grid>
             </Border>
         </Grid>

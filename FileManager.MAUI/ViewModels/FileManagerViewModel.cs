@@ -22,8 +22,9 @@ public partial class FileManagerViewModel : ObservableObject
     private string _currentDirectory = string.Empty;
     private string _returnDirectory = string.Empty;
     private FileRow? _activeItem;
-    private FileRow? _movingItem;
-    private FileEntry? _clipboardItem;
+    private List<FileRow> _movingItems = [];
+    private List<FileEntry> _clipboardItems = [];
+    private List<FileRow> _pendingDeleteItems = [];
     private ObservableCollection<FileRow> _entries = [];
     private ObservableCollection<FileRow> _visibleEntries = [];
     private string _searchText = string.Empty;
@@ -95,7 +96,9 @@ public partial class FileManagerViewModel : ObservableObject
         {
             if (SetProperty(ref _searchText, value))
             {
+                EndSelectionMode();
                 ApplyFilter();
+                NotifyInteractionStateChanged();
             }
         }
     }
@@ -301,21 +304,28 @@ public partial class FileManagerViewModel : ObservableObject
         !IsActionSheetVisible &&
         !IsDeleteOverlayVisible &&
         !IsNewFolderVisible &&
-        !IsPreviewOverlayVisible;
+        !IsPreviewOverlayVisible &&
+        !IsSelectionMode &&
+        !IsRenameOverlayVisible &&
+        !IsInfoOverlayVisible;
 
     public bool CanConfirmMove =>
         !IsBusy &&
         IsChoosingDestination &&
-        _movingItem is not null &&
+        _movingItems.Count > 0 &&
         IsValidMoveDestination(_currentDirectory);
 
-    public bool CanPaste => !IsBusy && _clipboardItem is not null;
+    public bool CanPaste => !IsBusy && _clipboardItems.Count > 0;
 
     public bool CanCancelOperation => _isOperationRunning;
 
     public string ThemeToggleText => AppThemeService.GetToggleText();
 
-    public string ModeTitle => IsChoosingDestination ? "选择目标文件夹" : "我的文件";
+    public string ModeTitle => IsChoosingDestination
+        ? "选择目标文件夹"
+        : IsSelectionMode
+            ? SelectionTitle
+            : "我的文件";
 
     public string CurrentPathText => string.IsNullOrEmpty(_currentDirectory)
         ? "根目录"
@@ -330,8 +340,11 @@ public partial class FileManagerViewModel : ObservableObject
                 return "项目已在此文件夹中，请选择其他文件夹";
             }
 
-            if (_movingItem?.IsDirectory == true &&
-                IsSameOrDescendantDirectory(_currentDirectory, _movingItem.Entry.RelativePath))
+            if (_movingItems.Any(item =>
+                    item.IsDirectory &&
+                    IsSameOrDescendantDirectory(
+                        _currentDirectory,
+                        item.Entry.RelativePath)))
             {
                 return "不能将文件夹移动到自身或其子文件夹";
             }
@@ -375,6 +388,7 @@ public partial class FileManagerViewModel : ObservableObject
         ClearClipboard();
         IsHeaderMenuVisible = false;
         CloseActionSheets();
+        EndSelectionMode();
     }
 
     private void OnIncomingImportsChanged(object? sender, EventArgs e)
@@ -469,6 +483,7 @@ public partial class FileManagerViewModel : ObservableObject
     {
         if (IsBusy ||
             IsChoosingDestination ||
+            IsSelectionMode ||
             source is null ||
             target is null ||
             !target.IsDirectory ||
@@ -575,9 +590,23 @@ public partial class FileManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenEntryAsync(FileRow? row)
     {
-        if (!CanInteract ||
-            row is null ||
+        if (row is null ||
             DateTimeOffset.UtcNow < _navigationNotBefore)
+        {
+            return;
+        }
+
+        if (IsChoosingDestination)
+        {
+            if (!IsBusy && row.IsDirectory)
+            {
+                await LoadDirectoryAsync(row.Entry.RelativePath);
+            }
+
+            return;
+        }
+
+        if (!CanInteract)
         {
             return;
         }
@@ -597,6 +626,7 @@ public partial class FileManagerViewModel : ObservableObject
     {
         if (IsBusy ||
             IsChoosingDestination ||
+            IsSelectionMode ||
             row is null ||
             IsPreviewOverlayVisible ||
             IsDeleteOverlayVisible ||
@@ -725,7 +755,7 @@ public partial class FileManagerViewModel : ObservableObject
             return;
         }
 
-        _movingItem = item;
+        _movingItems = [item];
         _returnDirectory = _currentDirectory;
         IsChoosingDestination = true;
         HideError();
@@ -745,7 +775,7 @@ public partial class FileManagerViewModel : ObservableObject
             return;
         }
 
-        _clipboardItem = item.Entry;
+        _clipboardItems = [item.Entry];
         OnPropertyChanged(nameof(CanPaste));
         ShowToast($"已复制“{item.Name}”，可在目标位置长按空白处粘贴");
     }
@@ -768,7 +798,7 @@ public partial class FileManagerViewModel : ObservableObject
             return;
         }
 
-        _activeItem = item;
+        _pendingDeleteItems = [item];
         DeleteName = $"“{item.Name}”";
         DeleteMessage = item.IsDirectory
             ? "将同时删除文件夹内的全部内容，且无法恢复。"
@@ -781,7 +811,7 @@ public partial class FileManagerViewModel : ObservableObject
     private void CancelDelete()
     {
         IsDeleteOverlayVisible = false;
-        _activeItem = null;
+        _pendingDeleteItems = [];
         DelayUnderlyingNavigation();
         NotifyInteractionStateChanged();
     }
@@ -789,24 +819,28 @@ public partial class FileManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task ConfirmDeleteAsync()
     {
-        var item = _activeItem;
+        var items = _pendingDeleteItems.ToArray();
         IsDeleteOverlayVisible = false;
-        _activeItem = null;
+        _pendingDeleteItems = [];
         DelayUnderlyingNavigation();
         NotifyInteractionStateChanged();
 
-        if (item is null)
+        if (items.Length == 0)
         {
             return;
         }
 
         var deleted = await RunOperationAsync(
-            "正在删除...",
-            token => _service.DeleteAsync(item.Entry.RelativePath, token));
+            items.Length == 1 ? "正在删除..." : $"正在删除 {items.Length} 个项目…",
+            token => DeleteItemsAsync(items, token));
 
         if (deleted)
         {
-            InvalidateClipboardIfInside(item.Entry.RelativePath);
+            foreach (var item in items)
+            {
+                InvalidateClipboardIfInside(item.Entry.RelativePath);
+            }
+
             await LoadDirectoryAsync(_currentDirectory);
         }
     }
@@ -884,24 +918,31 @@ public partial class FileManagerViewModel : ObservableObject
     [RelayCommand]
     private async Task PasteAsync()
     {
-        var clipboardItem = _clipboardItem;
+        var clipboardItems = _clipboardItems.ToArray();
         CloseActionSheets();
 
-        if (clipboardItem is null || IsBusy)
+        if (clipboardItems.Length == 0 || IsBusy)
         {
             return;
         }
 
+        var progress = new Progress<FileOperationProgress>(update =>
+        {
+            MainThread.BeginInvokeOnMainThread(() => BusyMessage = update.Message);
+        });
         var copied = await RunOperationAsync(
-            "正在复制...",
-            token => _service.CopyAsync(
-                clipboardItem.RelativePath,
+            clipboardItems.Length == 1 ? "正在复制..." : $"正在复制 {clipboardItems.Length} 个项目…",
+            token => _service.CopyManyAsync(
+                clipboardItems.Select(item => item.RelativePath).ToArray(),
                 _currentDirectory,
+                progress,
                 token));
 
         if (copied)
         {
-            ShowToast($"已粘贴“{clipboardItem.Name}”");
+            ShowToast(clipboardItems.Length == 1
+                ? $"已粘贴“{clipboardItems[0].Name}”"
+                : $"已粘贴 {clipboardItems.Length} 个项目");
             await LoadDirectoryAsync(_currentDirectory);
         }
     }
@@ -922,24 +963,33 @@ public partial class FileManagerViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanConfirmMove))]
     private async Task ConfirmMoveAsync()
     {
-        var item = _movingItem;
-        if (item is null || !CanConfirmMove)
+        var items = _movingItems.ToArray();
+        if (items.Length == 0 || !CanConfirmMove)
         {
             return;
         }
 
         var destination = _currentDirectory;
         var returnDirectory = _returnDirectory;
+        var progress = new Progress<FileOperationProgress>(update =>
+        {
+            MainThread.BeginInvokeOnMainThread(() => BusyMessage = update.Message);
+        });
         var moved = await RunOperationAsync(
-            "正在移动...",
-            token => _service.MoveAsync(
-                item.Entry.RelativePath,
+            items.Length == 1 ? "正在移动..." : $"正在移动 {items.Length} 个项目…",
+            token => _service.MoveManyAsync(
+                items.Select(item => item.Entry.RelativePath).ToArray(),
                 destination,
+                progress,
                 token));
 
         if (moved)
         {
-            InvalidateClipboardIfInside(item.Entry.RelativePath);
+            foreach (var item in items)
+            {
+                InvalidateClipboardIfInside(item.Entry.RelativePath);
+            }
+
             EndMoveMode();
             await LoadDirectoryAsync(returnDirectory);
         }
@@ -1041,6 +1091,7 @@ public partial class FileManagerViewModel : ObservableObject
                 _lifetimeCancellation.Token);
 
             _currentDirectory = directory;
+            EndSelectionMode();
             Entries.Clear();
             if (directory.Length == 0)
             {
@@ -1173,7 +1224,7 @@ public partial class FileManagerViewModel : ObservableObject
 
     private void EndMoveMode()
     {
-        _movingItem = null;
+        _movingItems = [];
         _returnDirectory = string.Empty;
         IsChoosingDestination = false;
         NotifyNavigationStateChanged();
@@ -1206,23 +1257,25 @@ public partial class FileManagerViewModel : ObservableObject
             return false;
         }
 
-        return _movingItem?.IsDirectory != true ||
-               !IsSameOrDescendantDirectory(
-                   destination,
-                   _movingItem.Entry.RelativePath);
+        return _movingItems.Count > 0 &&
+               _movingItems
+                   .Where(item => item.IsDirectory)
+                   .All(item => !IsSameOrDescendantDirectory(
+                       destination,
+                       item.Entry.RelativePath));
     }
 
     private bool IsSourceDirectory()
     {
-        if (_movingItem is null)
+        if (_movingItems.Count == 0)
         {
             return true;
         }
 
-        return string.Equals(
-            GetParentDirectory(_movingItem.Entry.RelativePath),
+        return _movingItems.All(item => string.Equals(
+            GetParentDirectory(item.Entry.RelativePath),
             _currentDirectory,
-            PathComparison);
+            PathComparison));
     }
 
     private static string GetParentDirectory(string relativePath)
@@ -1247,22 +1300,23 @@ public partial class FileManagerViewModel : ObservableObject
 
     private void InvalidateClipboardIfInside(string sourcePath)
     {
-        if (_clipboardItem is null)
+        if (_clipboardItems.Count == 0)
         {
             return;
         }
 
-        var clipboardPath = _clipboardItem.RelativePath;
-        if (string.Equals(clipboardPath, sourcePath, PathComparison) ||
-            clipboardPath.StartsWith(sourcePath + "/", PathComparison))
+        var removed = _clipboardItems.RemoveAll(item =>
+            string.Equals(item.RelativePath, sourcePath, PathComparison) ||
+            item.RelativePath.StartsWith(sourcePath + "/", PathComparison));
+        if (removed > 0)
         {
-            ClearClipboard();
+            OnPropertyChanged(nameof(CanPaste));
         }
     }
 
     private void ClearClipboard()
     {
-        _clipboardItem = null;
+        _clipboardItems = [];
         OnPropertyChanged(nameof(CanPaste));
     }
 
@@ -1314,8 +1368,12 @@ public partial class FileManagerViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsActionSheetVisible));
         OnPropertyChanged(nameof(IsFileActionVisible));
+        OnPropertyChanged(nameof(IsArchiveActionVisible));
         OnPropertyChanged(nameof(CanInteract));
         OnPropertyChanged(nameof(CanPaste));
+        OnPropertyChanged(nameof(CanCompressSelection));
+        OnPropertyChanged(nameof(CanActOnSelection));
+        OnPropertyChanged(nameof(ModeTitle));
         RefreshThemeLabels();
     }
 
@@ -1342,6 +1400,15 @@ public partial class FileManagerViewModel : ObservableObject
         {
             FileOperationErrorKind.NameConflict =>
                 "目标位置已有同名项目，请先处理后再试。",
+            FileOperationErrorKind.InvalidName => exception.Message,
+            FileOperationErrorKind.ArchiveUnsupported =>
+                "仅支持解压 ZIP、RAR 和 7Z 压缩包。",
+            FileOperationErrorKind.ArchiveProtected =>
+                "暂不支持加密的压缩包。",
+            FileOperationErrorKind.ArchiveCorrupt =>
+                "压缩包已损坏、包含不安全路径或内容格式不受支持。",
+            FileOperationErrorKind.InsufficientSpace =>
+                "可用存储空间不足，无法完成操作。",
             FileOperationErrorKind.AccessDenied =>
                 "没有访问该项目所需的权限。",
             FileOperationErrorKind.AuthenticationRequired =>

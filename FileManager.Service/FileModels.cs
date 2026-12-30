@@ -27,9 +27,25 @@ public sealed record FilePreview(
     bool IsTruncated = false,
     string? Message = null);
 
+public sealed record FileOperationProgress(
+    string Message,
+    int? Percentage = null);
+
+public sealed record FileInfoSnapshot(
+    string RelativePath,
+    string Name,
+    FileEntryKind Kind,
+    long Size,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ModifiedAt,
+    int FileCount = 0,
+    int FolderCount = 0,
+    bool IsPartial = false);
+
 public enum FileOperationErrorKind
 {
     InvalidPath,
+    InvalidName,
     InvalidOperation,
     NotFound,
     NameConflict,
@@ -38,6 +54,10 @@ public enum FileOperationErrorKind
     NetworkError,
     ProtocolError,
     Unsupported,
+    ArchiveUnsupported,
+    ArchiveProtected,
+    ArchiveCorrupt,
+    InsufficientSpace,
     FileSystemError
 }
 

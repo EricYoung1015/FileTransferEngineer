@@ -177,6 +177,12 @@ public partial class FileManagerView : ContentView
             return;
         }
 
+        if (_viewModel.IsSelectionMode)
+        {
+            _viewModel.SetRowSelected(row, !row.IsSelected);
+            return;
+        }
+
         _viewModel.OpenEntryCommand.Execute(row);
     }
 
@@ -184,6 +190,12 @@ public partial class FileManagerView : ContentView
     {
         if (!IsTapSuppressed && GetRow(sender) is { } row)
         {
+            if (_viewModel.IsSelectionMode)
+            {
+                _viewModel.SetRowSelected(row, !row.IsSelected);
+                return;
+            }
+
             _viewModel.OpenEntryCommand.Execute(row);
         }
     }
@@ -192,7 +204,20 @@ public partial class FileManagerView : ContentView
     {
         if (!IsTapSuppressed && GetRow(sender) is { } row)
         {
+            if (_viewModel.IsSelectionMode)
+            {
+                return;
+            }
+
             _viewModel.ShowItemActionsCommand.Execute(row);
+        }
+    }
+
+    private void OnSelectionCheckedChanged(object? sender, CheckedChangedEventArgs e)
+    {
+        if (GetRow(sender) is { } row)
+        {
+            _viewModel.SetRowSelected(row, e.Value);
         }
     }
 

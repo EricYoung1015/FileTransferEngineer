@@ -12,13 +12,15 @@ namespace FileManager.Service;
 /// A dependency-free WebDAV class 1 server intended for a trusted local network.
 /// The owner binds it to the current Wi-Fi address before starting it.
 /// </summary>
-public sealed class EmbeddedWebDavServer : IAsyncDisposable
+public sealed partial class EmbeddedWebDavServer : IAsyncDisposable
 {
     private readonly string _root;
     private readonly string _rootPrefix;
     private readonly string _userName;
     private readonly string _password;
     private readonly Action? _onFilesChanged;
+    private readonly LocalFileService _browserFiles;
+    private readonly ConcurrentDictionary<string, BrowserOperation> _browserOperations = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _browserSessions = new();
     private readonly ConcurrentDictionary<string, LoginState> _loginStates = new();
     private TcpListener? _listener;
@@ -47,6 +49,7 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
         _rootPrefix = Path.EndsInDirectorySeparator(_root)
             ? _root
             : _root + Path.DirectorySeparatorChar;
+        _browserFiles = new LocalFileService(_root);
         _userName = userName;
         _password = password;
         _onFilesChanged = onFilesChanged;
@@ -99,6 +102,13 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
         if (loop is not null)
         {
             try { await loop; } catch (OperationCanceledException) { } catch (SocketException) { }
+        }
+        var operations = _browserOperations.Values
+            .Select(operation => operation.Completion)
+            .ToArray();
+        if (operations.Length > 0)
+        {
+            try { await Task.WhenAll(operations); } catch (OperationCanceledException) { }
         }
         _cancellation?.Dispose();
         _cancellation = null;
@@ -162,6 +172,11 @@ public sealed class EmbeddedWebDavServer : IAsyncDisposable
                         stream, 401, "Unauthorized", null, [],
                         [("WWW-Authenticate", "Basic realm=\"文件传输工程师\", charset=\"UTF-8\"")],
                         cancellationToken);
+                    return;
+                }
+                if (request.Target.StartsWith("/_fte/api/", StringComparison.Ordinal))
+                {
+                    await HandleBrowserApiAsync(stream, request, cancellationToken);
                     return;
                 }
                 await DispatchAsync(stream, request, cancellationToken);
