@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Android aapt2 cannot process the non-ASCII repository path, so keep build artifacts on ASCII-only paths. -->
+  <PropertyGroup Condition="'$(ArtifactsPath)' == '' and $([MSBuild]::IsOSPlatform('windows'))">
+    <ArtifactsPath>$(SystemDrive)\Users\Public\FileTransferEngineer\artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+</Project>

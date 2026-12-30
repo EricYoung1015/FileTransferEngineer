@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="FileManager.MAUI/FileManager.MAUI.csproj" />
+  <Project Path="FileManager.Service/FileManager.Service.csproj" />
+  <Project Path="FileManager.Service.Tests/FileManager.Service.Tests.csproj" />
+  <Project Path="FileTransferEngineer/FileTransferEngineer.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>

@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FileManager.Maui.Views.FileManagerView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FileManager.Maui.Views">
+
+    <ContentView.Resources>
+        <Style x:Key="ToolbarButton" TargetType="Button">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="MinimumHeightRequest" Value="40" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E9EDF3, Dark=#2A303B}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+        </Style>
+        <Style x:Key="PrimaryButton" TargetType="Button">
+            <Setter Property="Padding" Value="16,10" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BackgroundColor" Value="#2563EB" />
+            <Setter Property="TextColor" Value="White" />
+        </Style>
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Padding" Value="16,10" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E9EDF3, Dark=#313846}" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button">
+            <Setter Property="Padding" Value="16,10" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BackgroundColor" Value="#DC2626" />
+            <Setter Property="TextColor" Value="White" />
+        </Style>
+    </ContentView.Resources>
+
+    <Grid
+        RowDefinitions="Auto,Auto,*,Auto"
+        BackgroundColor="{AppThemeBinding Light=#F6F8FB, Dark=#11141A}">
+
+        <Grid
+            Grid.Row="0"
+            Padding="12,10"
+            ColumnDefinitions="Auto,*,Auto"
+            ColumnSpacing="10">
+            <Button
+                Grid.Column="0"
+                Text="↑"
+                SemanticProperties.Description="返回上级文件夹"
+                Style="{StaticResource ToolbarButton}"
+                IsEnabled="{Binding CanGoUp}"
+                Command="{Binding GoUpCommand}" />
+
+            <VerticalStackLayout
+                Grid.Column="1"
+                VerticalOptions="Center"
+                Spacing="1">
+                <Label
+                    Text="{Binding ModeTitle}"
+                    FontSize="16"
+                    FontAttributes="Bold"
+                    TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                <Label
+                    Text="{Binding CurrentPathText}"
+                    FontSize="12"
+                    LineBreakMode="TailTruncation"
+                    TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+            </VerticalStackLayout>
+
+            <Button
+                Grid.Column="2"
+                Text="刷新"
+                SemanticProperties.Description="刷新当前文件夹"
+                Style="{StaticResource ToolbarButton}"
+                IsEnabled="{Binding CanRefresh}"
+                Command="{Binding RefreshCommand}" />
+        </Grid>
+
+        <Border
+            Grid.Row="1"
+            IsVisible="{Binding IsErrorVisible}"
+            Margin="12,0,12,8"
+            Padding="12,8"
+            BackgroundColor="{AppThemeBinding Light=#FEF2F2, Dark=#3B1D21}"
+            Stroke="#FCA5A5"
+            StrokeShape="RoundRectangle 12"
+            StrokeThickness="1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Label
+                    Text="{Binding ErrorMessage}"
+                    VerticalOptions="Center"
+                    FontSize="13"
+                    TextColor="{AppThemeBinding Light=#991B1B, Dark=#FECACA}" />
+                <Button
+                    Grid.Column="1"
+                    Text="重试"
+                    Padding="10,6"
+                    MinimumHeightRequest="36"
+                    CornerRadius="8"
+                    BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light=#991B1B, Dark=#FECACA}"
+                    Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2">
+            <CollectionView
+                Margin="8,0"
+                IsEnabled="{Binding IsNotBusy}"
+                ItemsSource="{Binding Entries}"
+                SelectionMode="None"
+                ItemSizingStrategy="MeasureFirstItem">
+                <CollectionView.EmptyView>
+                    <Grid Padding="24">
+                        <Label
+                            Text="当前文件夹为空"
+                            HorizontalTextAlignment="Center"
+                            VerticalTextAlignment="Center"
+                            FontSize="15"
+                            TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                    </Grid>
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            Margin="4,3"
+                            Padding="12,10"
+                            BackgroundColor="{AppThemeBinding Light=White, Dark=#1C212A}"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 14">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type controls:FileManagerView}}, Path=ViewModel.OpenEntryCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid
+                                ColumnDefinitions="40,*,Auto"
+                                ColumnSpacing="10">
+                                <Border
+                                    WidthRequest="36"
+                                    HeightRequest="36"
+                                    BackgroundColor="{AppThemeBinding Light=#EDF2FF, Dark=#273249}"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 10">
+                                    <Label
+                                        Text="{Binding Icon}"
+                                        FontSize="18"
+                                        HorizontalTextAlignment="Center"
+                                        VerticalTextAlignment="Center"
+                                        TextColor="{AppThemeBinding Light=#2563EB, Dark=#93C5FD}" />
+                                </Border>
+                                <VerticalStackLayout
+                                    Grid.Column="1"
+                                    VerticalOptions="Center"
+                                    Spacing="2">
+                                    <Label
+                                        Text="{Binding Name}"
+                                        FontSize="15"
+                                        FontAttributes="Bold"
+                                        LineBreakMode="TailTruncation"
+                                        TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                                    <Label
+                                        Text="{Binding Details}"
+                                        FontSize="12"
+                                        LineBreakMode="TailTruncation"
+                                        TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                                </VerticalStackLayout>
+                                <Button
+                                    Grid.Column="2"
+                                    Text="⋯"
+                                    IsVisible="{Binding IsFile}"
+                                    IsEnabled="{Binding Source={RelativeSource AncestorType={x:Type controls:FileManagerView}}, Path=ViewModel.CanShowFileActions}"
+                                    SemanticProperties.Description="文件操作"
+                                    Padding="8,4"
+                                    MinimumWidthRequest="40"
+                                    MinimumHeightRequest="40"
+                                    BackgroundColor="Transparent"
+                                    TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type controls:FileManagerView}}, Path=ViewModel.ShowActionsCommand}"
+                                    CommandParameter="{Binding .}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+
+            <Grid
+                IsVisible="{Binding IsBusy}"
+                BackgroundColor="{AppThemeBinding Light=#99F6F8FB, Dark=#9911141A}">
+                <VerticalStackLayout
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    Spacing="10">
+                    <ActivityIndicator IsRunning="{Binding IsBusy}" Color="#2563EB" />
+                    <Label
+                        Text="{Binding BusyMessage}"
+                        TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                </VerticalStackLayout>
+            </Grid>
+        </Grid>
+
+        <Border
+            Grid.Row="3"
+            IsVisible="{Binding IsChoosingDestination}"
+            Padding="12,10"
+            BackgroundColor="{AppThemeBinding Light=White, Dark=#1C212A}"
+            StrokeThickness="0">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                <Label
+                    Text="{Binding MoveHint}"
+                    HorizontalTextAlignment="Center"
+                    FontSize="12"
+                    TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="10">
+                    <Button
+                        Text="取消"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding CancelMoveCommand}" />
+                    <Button
+                        Grid.Column="1"
+                        Text="移动到这里"
+                        Style="{StaticResource PrimaryButton}"
+                        IsEnabled="{Binding CanConfirmMove}"
+                        Command="{Binding ConfirmMoveCommand}" />
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Grid
+            Grid.RowSpan="4"
+            IsVisible="{Binding IsActionOverlayVisible}"
+            Padding="24"
+            BackgroundColor="#99000000">
+            <Border
+                Padding="18"
+                VerticalOptions="Center"
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#1C212A}"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 18">
+                <VerticalStackLayout Spacing="10">
+                    <Label
+                        Text="文件操作"
+                        FontSize="18"
+                        FontAttributes="Bold"
+                        TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                    <Label
+                        Text="{Binding ActionFileName}"
+                        Margin="0,0,0,6"
+                        LineBreakMode="MiddleTruncation"
+                        TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                    <Button
+                        Text="打开预览"
+                        Style="{StaticResource PrimaryButton}"
+                        Command="{Binding OpenActiveFileCommand}" />
+                    <Button
+                        Text="移动到..."
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding BeginMoveActiveFileCommand}" />
+                    <Button
+                        Text="删除文件"
+                        Style="{StaticResource DangerButton}"
+                        Command="{Binding RequestDeleteActiveFileCommand}" />
+                    <Button
+                        Text="取消"
+                        Style="{StaticResource SecondaryButton}"
+                        Command="{Binding CancelActionCommand}" />
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <Grid
+            Grid.RowSpan="4"
+            IsVisible="{Binding IsDeleteOverlayVisible}"
+            Padding="24"
+            BackgroundColor="#99000000">
+            <Border
+                Padding="18"
+                VerticalOptions="Center"
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#1C212A}"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 18">
+                <VerticalStackLayout Spacing="12">
+                    <Label
+                        Text="删除文件？"
+                        FontSize="18"
+                        FontAttributes="Bold"
+                        TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                    <Label
+                        Text="{Binding DeleteFileName}"
+                        TextColor="{AppThemeBinding Light=#475569, Dark=#CBD5E1}" />
+                    <Label
+                        Text="删除后无法恢复。"
+                        FontSize="13"
+                        TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button
+                            Text="取消"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding CancelDeleteCommand}" />
+                        <Button
+                            Grid.Column="1"
+                            Text="确认删除"
+                            Style="{StaticResource DangerButton}"
+                            Command="{Binding ConfirmDeleteCommand}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+        </Grid>
+
+        <Grid
+            Grid.RowSpan="4"
+            IsVisible="{Binding IsPreviewOverlayVisible}"
+            Padding="16"
+            BackgroundColor="#CC000000">
+            <Border
+                Padding="16"
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#1C212A}"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 18">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label
+                            Text="{Binding PreviewTitle}"
+                            VerticalOptions="Center"
+                            FontSize="17"
+                            FontAttributes="Bold"
+                            LineBreakMode="MiddleTruncation"
+                            TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}" />
+                        <Button
+                            Grid.Column="1"
+                            Text="关闭"
+                            Padding="10,6"
+                            MinimumHeightRequest="38"
+                            CornerRadius="8"
+                            BackgroundColor="{AppThemeBinding Light=#E9EDF3, Dark=#313846}"
+                            TextColor="{AppThemeBinding Light=#172033, Dark=#F4F6FA}"
+                            Command="{Binding ClosePreviewCommand}" />
+                    </Grid>
+
+                    <Grid Grid.Row="1">
+                        <ScrollView IsVisible="{Binding IsTextPreviewVisible}">
+                            <Label
+                                Text="{Binding PreviewText}"
+                                FontFamily="monospace"
+                                FontSize="13"
+                                LineHeight="1.25"
+                                TextColor="{AppThemeBinding Light=#1F2937, Dark=#E5E7EB}" />
+                        </ScrollView>
+                        <Image
+                            Source="{Binding PreviewImageSource}"
+                            IsVisible="{Binding IsImagePreviewVisible}"
+                            Aspect="AspectFit" />
+                        <Label
+                            Text="{Binding UnsupportedPreviewMessage}"
+                            IsVisible="{Binding IsUnsupportedPreviewVisible}"
+                            HorizontalTextAlignment="Center"
+                            VerticalTextAlignment="Center"
+                            TextColor="{AppThemeBinding Light=#64748B, Dark=#AAB4C3}" />
+                    </Grid>
+
+                    <Label
+                        Grid.Row="2"
+                        IsVisible="{Binding IsTruncatedMessageVisible}"
+                        Text="文件较大，仅显示前 1 MB 内容。"
+                        FontSize="12"
+                        TextColor="{AppThemeBinding Light=#B45309, Dark=#FCD34D}" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</ContentView>
